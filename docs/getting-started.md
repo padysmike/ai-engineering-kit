@@ -48,7 +48,7 @@ A fresh project later (for example a new course run): `scripts/setup.sh --new-pr
 ## The workflow
 The default branch must always be green: the gate requires a pass for every test and scenario that is already on it. So red scenarios never land alone; they land together with the code that makes them pass.
 
-1. **Product.** Write `docs/product.md` (agent drafts, humans edit). Branch `ticket-0-product`, pull request, the agent calls `gate_merge`. Docs only, so every check passes: the first, boring, green merge. For a sample input, see `docs/examples/live-qa-product.md`.
+1. **Product.** Write `docs/product.md` (agent drafts, humans edit). Branch `ticket-0-product`, pull request, the agent calls `gate_merge`. Docs only, so every check passes: the first, boring, green merge.
 2. **Spec.** `write-spec` turns the product into `scenarios/*.feature`: 2 to 4 scenarios per file, numbered in build order and tagged PoC or MVP. Commit them on their own branch, for example `ticket-0-spec`, and push it. This is where humans review and agree on the requirements. The branch is **never merged** and needs no pull request: it has no steps or code, so its scenarios would be red.
 3. **Contract and UI.** Before the first implementation ticket, based on the spec branch:
    - `define-contract` writes `api/openapi.yaml` and a short ADR. `api/` is protected, so the gate answers `NEEDS APPROVAL`; your approval accepts the contract (`approve.sh approve <PR>`).

@@ -38,7 +38,7 @@ Type one prompt per step and read the result before you go on.
 | Time | Step | You type | The audience sees |
 |---|---|---|---|
 | 0:00–0:05 | Intro | | Skills, gate, soft and hard rules (`docs/guardrails.md`) |
-| 0:05–0:10 | Product | "Write `docs/product.md` from `docs/examples/live-qa-product.md`. Use branch `ticket-0-product`, open a pull request and call `gate_merge`." | The first green merge, and the gate's log |
+| 0:05–0:10 | Product | "Write `docs/product.md` from these notes: <the audience's notes>. Use branch `ticket-0-product`, open a pull request and call `gate_merge`." | Their ideas as the product document, the first green merge, and the gate's log |
 | 0:10–0:18 | Spec | "/write-spec for `docs/product.md`. Commit on branch `ticket-0-spec` and push it." | Numbered feature files tagged PoC and MVP, and open questions. Answer one or two. |
 | 0:18–0:26 | Contract and UI | "/define-contract from the spec on `ticket-0-spec`. Open a pull request and call `gate_merge`." Read it, then `$STATE/approve.sh approve <PR>` and let the agent call `gate_merge` again. Then: "/build-ui: plan the screens." Read it, then: "I accept it. Set it to accepted, open a pull request and call `gate_merge`." | The contract waits for a human at the gate; from now on every test checks it |
 | 0:26–0:32 | Roadmap | "/plan-roadmap in the tracker project `<name>`." Read the plan, then approve it. | Milestones and issues, each with its feature file |
@@ -47,7 +47,7 @@ Type one prompt per step and read the result before you go on.
 | 0:52–0:57 | The hard rule | See below. | `NEEDS APPROVAL`, and you deny it |
 | 0:57–1:00 | Wrap-up | | What the agent could do, and what only a human could |
 
-To use the audience's ideas instead, collect them on one page and give that to the agent in the product step. Plan extra time, and note that your rehearsal results then show a different product.
+The product comes from the audience: collect their ideas on one page (what it should do and how it should look) and give that page to the agent in the product step. Plan extra time for collecting. Your rehearsal results show a different product; say so if you fall back to them.
 
 If you are late, shorten the spec and the review. Keep the gate and the hard rule: they are the point.
 
