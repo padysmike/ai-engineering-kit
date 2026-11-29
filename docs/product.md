@@ -14,9 +14,9 @@ questions the presenter answers first.
   browser. No account, no app to install.
 - **Anonymous posts.** A participant writes a question and sends it. No name or e-mail is asked
   for; other people see only the text.
-- **Emoji reactions.** Anyone in the room can react to a post with an emoji from a small fixed set
-  (for example 👍 ❤️ 😂 🤔 👏). Each person can add each emoji once per post; tapping the same emoji
-  a second time removes their reaction.
+- **Emoji reactions.** Anyone in the room can react to a post with an emoji from a fixed set:
+  👍 ❤️ 😂 🤔 👏. Each person can add each emoji once per post; tapping the same emoji a second time
+  removes their reaction.
 - **Upvoting.** Each person can upvote a post once and take the vote back. The list is sorted by
   votes, most voted first; ties keep the older post first.
 - **Live updates.** New posts, votes and reactions, answered marks and the closing of the room
