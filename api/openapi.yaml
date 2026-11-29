@@ -14,7 +14,8 @@ info:
     A request that breaks several rules gets the first refusal that applies:
     invalid input (400), unknown room (404), missing presenter key (401), wrong
     presenter key (403), unknown question (404), closed room (409), answered
-    question (409).
+    question (409), full room (409). Every refusal carries a message that the UI
+    shows as it is; the exact sentences are in the descriptions.
 paths:
   /healthz:
     get:
@@ -33,7 +34,9 @@ paths:
       summary: Open a room.
       description: >
         Opens an empty room. The answer is the only place where the server hands
-        out the presenter key.
+        out the presenter key. The server keeps at most 100 rooms. A closed room
+        counts until it expires; an expired or deleted room does not count. A
+        refusal changes no stored room.
       responses:
         "201":
           description: The room is open.
@@ -41,6 +44,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OpenedRoom"
+        "409":
+          $ref: "#/components/responses/ServerFull"
   /api/rooms/{code}:
     parameters:
       - $ref: "#/components/parameters/RoomCode"
@@ -75,7 +80,10 @@ paths:
         (provisional). What is left must have 1 to 280 characters, counted as
         Unicode code points (provisional). Messages of the 400 refusal: "A
         question cannot be empty" and "A question can have at most 280
-        characters". Message of the 409 refusal: "The room is closed".
+        characters". A room holds at most 500 questions, answered ones
+        included. Messages of the 409 refusal: "The room is closed" and "This
+        room is full and cannot take more questions". A refusal changes nothing
+        in the room.
       requestBody:
         required: true
         content:
@@ -121,9 +129,9 @@ paths:
       summary: Take back this browser's vote.
       description: >
         Without a vote to take back, nothing changes and the answer is still 200.
-        An answered question refuses this too, so its votes stay as they were
-        (provisional). Messages of the 409 refusal: "The room is closed" and
-        "The question is answered".
+        The votes of an answered question and of a closed room are frozen, so
+        both refuse this too. Messages of the 409 refusal: "The room is closed"
+        and "The question is answered".
       responses:
         "200":
           $ref: "#/components/responses/ChangedQuestion"
@@ -145,10 +153,10 @@ paths:
         A toggle: it adds this browser's reaction with the emoji, and the same
         request again removes it. The emoji must be exactly one of the strings
         👍 ❤️ 😂 🤔 👏 (❤️ is U+2764 U+FE0F). Message of the 400 refusal for any
-        other value: "This emoji is not available". An answered question
-        refuses both adding and removing (removing is provisional), and so does
-        a closed room (removing is provisional). Messages of the 409 refusal:
-        "The room is closed" and "The question is answered".
+        other value: "This emoji is not available". The reactions of an answered
+        question and of a closed room are frozen, so both refuse adding and
+        removing. Messages of the 409 refusal: "The room is closed" and "The
+        question is answered".
       requestBody:
         required: true
         content:
@@ -174,8 +182,7 @@ paths:
       description: >
         Needs the presenter key of this room. The mark is final: no operation
         removes it. Marking an answered question again changes nothing and
-        answers 204. A closed room is read-only, so it refuses this
-        (provisional). Message of the 409 refusal: "The room is closed".
+        answers 204. This also works in a closed room.
       security:
         - bearerAuth: []
       responses:
@@ -187,8 +194,6 @@ paths:
           $ref: "#/components/responses/PresenterKeyWrong"
         "404":
           $ref: "#/components/responses/RoomOrQuestionNotFound"
-        "409":
-          $ref: "#/components/responses/NotAllowedNow"
   /api/rooms/{code}/closed:
     parameters:
       - $ref: "#/components/parameters/RoomCode"
@@ -221,11 +226,13 @@ paths:
         object. The client sends one message, first: WatchRequest, with its
         browser id (a browser cannot set headers on a WebSocket, and an id never
         goes into a URL). The server answers with a Room message, and sends a
-        new one after every change in this room: a new question, a vote added or
-        taken back, a reaction added or removed, a question marked as answered,
-        the room closed. Each message is the whole room as getRoom would answer
-        it for that browser id, and replaces what the client had. The client
-        sends nothing else. If the first message is not a valid WatchRequest,
+        new one within 1 second of every change in this room: a new question, a
+        vote added or taken back, a reaction added or removed, a question marked
+        as answered (also in a closed room), the room closed (Room.closed and
+        Question.answered carry the last two). Each message is the whole room as
+        getRoom would answer it for that browser id, including that browser's
+        own voted and reacted flags, and replaces what the client had. The
+        client sends nothing else. If the first message is not a valid WatchRequest,
         the server closes the connection with status 1008. Whenever a connection
         ends, whatever its close status, the client calls getRoom to learn
         whether the room still exists and connects again if it does. The test
@@ -281,7 +288,10 @@ components:
           schema:
             $ref: "#/components/schemas/Question"
     InvalidInput:
-      description: The request is not valid.
+      description: >
+        The request is not valid. The operation gives the messages for a
+        question's text and for an emoji. Any other invalid request, such as a
+        broken body or browser id, has the message "The request is not valid".
       content:
         application/json:
           schema:
@@ -289,7 +299,9 @@ components:
           example:
             message: A question can have at most 280 characters
     PresenterKeyMissing:
-      description: The request has no presenter key.
+      description: >
+        The request has no presenter key. Message: "Only the presenter can do
+        this".
       content:
         application/json:
           schema:
@@ -297,7 +309,9 @@ components:
           example:
             message: Only the presenter can do this
     PresenterKeyWrong:
-      description: The key is not the presenter key of this room.
+      description: >
+        The key is not the presenter key of this room. Message: "Only the
+        presenter can do this".
       content:
         application/json:
           schema:
@@ -307,7 +321,7 @@ components:
     RoomNotFound:
       description: >
         No room has this code: it was never opened, it is 30 days old or older,
-        or the server has restarted since.
+        or the server has restarted since. Message: "This room does not exist".
       content:
         application/json:
           schema:
@@ -315,7 +329,9 @@ components:
           example:
             message: This room does not exist
     RoomOrQuestionNotFound:
-      description: The room does not exist, or it has no question with this id.
+      description: >
+        The room does not exist, or it has no question with this id. Messages:
+        "This room does not exist" and "This question does not exist".
       content:
         application/json:
           schema:
@@ -324,14 +340,25 @@ components:
             message: This question does not exist
     NotAllowedNow:
       description: >
-        The room is closed or the question is answered. The message says which;
-        a closed room is reported first.
+        The room is closed, the question is answered or the room is full. The
+        message says which; the operation lists the ones it can give. A closed
+        room is reported first.
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
           example:
             message: The room is closed
+    ServerFull:
+      description: >
+        The server keeps 100 rooms already. Message: "No more rooms can be
+        opened right now. Try again later."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            message: No more rooms can be opened right now. Try again later.
   schemas:
     Health:
       type: object

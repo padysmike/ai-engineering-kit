@@ -19,7 +19,9 @@ presenter a secret key, and pushes changes over WebSockets.
   keeps it in `localStorage` under the room code and sends it as `Authorization: Bearer`, only to
   presenter operations. Reading a room needs the code only, so the presenter and participants get
   the same room data.
-- **Errors.** Every refusal is `{"message": "..."}`, the default of `docs/contract.md`.
+- **Errors.** Every refusal is `{"message": "..."}`, the default of `docs/contract.md`. The UI
+  shows the message as it is. A full server or room answers 409, like every refusal because of
+  the server's state.
 - **Rules stay in the server.** Request schemas check shape only. Text limits and the emoji set
   are checked by the server, because the contract check also fails a test on an invalid request,
   and the scenarios send values that must be refused. The server also sorts the questions.
@@ -32,9 +34,11 @@ presenter a secret key, and pushes changes over WebSockets.
 ## Consequences
 - A new, missed or reordered change needs no special handling: each message replaces the whole
   state, and a reconnect starts from a fresh one.
-- Every change sends the whole room to each of about 50 clients. With a few hundred posts that can
-  reach several megabytes per change in one room. Revisit with change messages if that is too slow
-  on the venue's network.
+- Every change sends the whole room to each client. Estimated from compact, uncompressed sample
+  JSON, with 80-character ASCII questions a message is about 38 kB at 100 questions and 190 kB at
+  the cap of 500: about 2 MB and 10 MB per change for 50 clients. With 280 characters each, 500
+  questions make 290 kB, about 15 MB per change; other alphabets and emoji take more bytes.
+  Revisit with change messages if that is too slow on the venue's network.
 - A person who clears the browser's storage or uses a second browser can vote again. Without
   accounts this is accepted.
 - Whoever learns a browser id can change that browser's votes and reactions. The server must not
