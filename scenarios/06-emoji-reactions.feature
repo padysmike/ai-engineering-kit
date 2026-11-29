@@ -8,11 +8,11 @@ Feature: Emoji reactions
     When Ana reacts to "Why Go?" with 👍
     Then within 1 second the presenter and Ben see 1 👍 on "Why Go?" without reloading the page
 
-  Scenario: A person adds each emoji only once to a question
+  Scenario: Tapping the same emoji a second time removes your reaction
     Given a room with the question "Why Go?"
-    And Ana has reacted to "Why Go?" with 👍
+    And Ana and Ben have reacted to "Why Go?" with 👍
     When Ana reloads the page
-    And Ana tries to react to "Why Go?" with 👍 again
+    And Ana taps 👍 on "Why Go?"
     Then "Why Go?" has 1 👍
 
   Scenario: Different emoji and different people are counted separately

@@ -19,3 +19,10 @@ Feature: Answered questions
     When someone with the room key of the second room tries to mark "Why Go?" as answered
     Then the attempt is refused
     And "Why Go?" is still open
+
+  Scenario: The presenter can still mark a question after reloading the page
+    # The room key is kept in the presenter's browser, so only on that device.
+    Given a presenter has opened a room with the question "Why Go?"
+    When the presenter reloads the page
+    And the presenter marks "Why Go?" as answered
+    Then "Why Go?" is shown as answered
