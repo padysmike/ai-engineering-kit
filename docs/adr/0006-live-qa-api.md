@@ -34,26 +34,41 @@ presenter a secret key, and pushes changes over WebSockets.
   change. Actions are HTTP requests, never WebSocket messages, so they work and are tested without
   the socket. Each connection gets its own message, so no viewer receives another viewer's state,
   and the client keeps no vote or reaction state beside the last room it received.
+- **At most one message per about 250 ms** goes to each connection after the first one. Changes
+  in between are merged into the next message, which shows the latest room. This leaves room
+  within the 1 second of the spec. Each message stays the whole room. Messages with only the
+  changes are the fallback.
+- **Reactions** are added with `PUT` and removed with `DELETE` on the emoji's own path, so a
+  repeated request is harmless. The UI chooses by the `reacted` flag.
 - **WebSocket library:** `github.com/coder/websocket`, approved by a human.
 - **QR code:** the server draws it as a PNG, so the UI needs no JavaScript library and no build
   step. A human approved a Go encoder. The proposed library is `github.com/makiuchi-d/gozxing`,
   which can also be the approved test decoder. The contract does not depend on it. The join URL
-  takes its scheme and host from the request (provisional), so the server needs no setting for
-  its public address.
+  takes its scheme and host from the request, so the server needs no setting for its public
+  address.
 - The ticket that first uses a library adds it to `go.mod`.
 
 ## Consequences
 - A new, missed or reordered change needs no special handling: each message replaces the whole
   state, and a reconnect starts from a fresh one.
-- Every change sends the whole room to each client. Estimated from compact, uncompressed sample
-  JSON, with 80-character ASCII questions a message is about 38 kB at 100 questions and 190 kB at
-  the cap of 500: about 2 MB and 10 MB per change for 50 clients. With 280 characters each, 500
-  questions make 290 kB, about 15 MB per change; other alphabets and emoji take more bytes.
-  Revisit with change messages if that is too slow on the venue's network.
+- Every message is the whole room, sent to each client. The sizes below are for the worst case
+  the caps allow in one room, 500 questions of 280 characters, with 50 clients. They are
+  computed from compact, uncompressed sample JSON made with Go's `encoding/json`. "Sustained"
+  means changes arrive all the time, so each client gets 4 messages a second. 1 MB is 1,000,000
+  bytes.
+
+  | Question text | One message | To 50 clients | Sustained, per second |
+  |---|---|---|---|
+  | ASCII letters | 0.29 MB | 14.5 MB | 58 MB |
+  | 4-byte characters, such as most emoji | 0.71 MB | 35.5 MB | 142 MB |
+  | Characters that Go escapes as 6 bytes, such as `<` | 0.99 MB | 49.5 MB | 198 MB |
+
+  With 80 ASCII letters a question, a message is 0.19 MB: 38 MB a second sustained. The limit of
+  4 messages a second bounds bursts of changes, but does not make a message smaller. A venue
+  network may well not carry the worst case within 1 second; nothing here is load-tested. If
+  rooms get too slow, send only the changes.
 - A person who clears the browser's storage or uses a second browser can vote again. Without
   accounts this is accepted.
-- `reactToQuestion` is a toggle, so it is not safe to repeat. The UI must not retry it by
-  itself; the next room it receives shows what the server has.
 - Whoever learns a browser id can change that browser's votes and reactions. The server must not
   log it.
 - The contract check sees only the WebSocket upgrade. Tests of live updates must check the
@@ -74,6 +89,9 @@ presenter a secret key, and pushes changes over WebSockets.
 ## Rejected alternatives
 - **Server-sent events:** the check and `docs/contract.md` support them, and they need no
   dependency, but the product doc asks for WebSockets.
+- **One operation that toggles a reaction:** a retried request or a double tap would undo it.
+- **A message for every change:** during busy voting, the number of whole-room messages would
+  have no limit.
 - **A "something changed" message followed by `getRoom`:** every change would cause one more
   request from every client.
 - **Messages with only the change:** less traffic, but more shapes, and the client has to handle
