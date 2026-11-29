@@ -19,12 +19,14 @@ questions the presenter answers first.
   a second time removes their reaction.
 - **Upvoting.** Each person can upvote a post once and take the vote back. The list is sorted by
   votes, most voted first; ties keep the older post first.
-- **Live updates.** New posts, votes and reactions appear for everyone within a second, without a
-  page reload.
+- **Live updates.** New posts, votes and reactions, answered marks and the closing of the room
+  appear for everyone within a second, without a page reload.
 - **Answered.** The presenter can mark a post as answered; it moves below the open questions. The
-  mark is final: it cannot be undone, and an answered post cannot be voted on or reacted to.
-- **Closing a room.** The presenter can close the room. People can still join it and read it, but
-  it is read-only: nobody can post, vote or react.
+  mark is final: it cannot be undone. The post's votes and reactions are frozen: nobody can add
+  one or take one back.
+- **Closing a room.** The presenter can close the room. People can still join it and read it.
+  Nobody can post, and all votes and reactions are frozen: nobody can add one or take one back,
+  not even their own reaction. The presenter can still mark posts as answered.
 - **Look.** One simple page, mobile first, large touch targets, readable on a projector. The same
   page works on a laptop.
 
