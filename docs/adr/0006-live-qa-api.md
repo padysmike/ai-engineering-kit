@@ -34,18 +34,22 @@ presenter a secret key, and pushes changes over WebSockets.
   change. Actions are HTTP requests, never WebSocket messages, so they work and are tested without
   the socket. Each connection gets its own message, so no viewer receives another viewer's state,
   and the client keeps no vote or reaction state beside the last room it received.
-- **At most one message per about 250 ms** goes to each connection after the first one. Changes
-  in between are merged into the next message, which shows the latest room. This leaves room
-  within the 1 second of the spec. Each message stays the whole room. Messages with only the
-  changes are the fallback.
+- **At most one message per 250 ms** goes to each connection. Changes in between are merged
+  into the next message, which shows the latest room. This leaves room within the 1 second of
+  the spec. Each message stays the whole room.
 - **Reactions** are added with `PUT` and removed with `DELETE` on the emoji's own path, so a
   repeated request is harmless. The UI chooses by the `reacted` flag.
 - **WebSocket library:** `github.com/coder/websocket`, approved by a human.
 - **QR code:** the server draws it as a PNG, so the UI needs no JavaScript library and no build
   step. A human approved a Go encoder. The proposed library is `github.com/makiuchi-d/gozxing`,
-  which can also be the approved test decoder. The contract does not depend on it. The join URL
-  takes its scheme and host from the request, so the server needs no setting for its public
-  address.
+  which can also be the approved test decoder. The contract does not depend on it.
+- **Join URL host:** the optional environment variable `PUBLIC_URL` is the base of the join URL:
+  scheme, host and, if needed, port, without a path, for example `https://qa.example.com`. A
+  trailing slash is ignored. Without it, the server uses the scheme and host of the `getRoomQrCode`
+  request. The route of the room in the UI follows the base. The ticket that adds the QR code
+  adds the variable to `.env.example`.
+- **Warning for presenters:** without `PUBLIC_URL`, a page opened on `localhost` gives a QR code
+  that phones cannot use. Set `PUBLIC_URL`, or open the page at an address that phones can reach.
 - The ticket that first uses a library adds it to `go.mod`.
 
 ## Consequences
@@ -65,8 +69,9 @@ presenter a secret key, and pushes changes over WebSockets.
 
   With 80 ASCII letters a question, a message is 0.19 MB: 38 MB a second sustained. The limit of
   4 messages a second bounds bursts of changes, but does not make a message smaller. A venue
-  network may well not carry the worst case within 1 second; nothing here is load-tested. If
-  rooms get too slow, send only the changes.
+  network may well not carry the worst case within 1 second; nothing here is load-tested.
+- **Accepted risk for the MVP:** at the cap of 500 questions with changes all the time, the
+  traffic above remains, and updates may then take longer than 1 second. See Later.
 - A person who clears the browser's storage or uses a second browser can vote again. Without
   accounts this is accepted.
 - Whoever learns a browser id can change that browser's votes and reactions. The server must not
@@ -83,8 +88,11 @@ presenter a secret key, and pushes changes over WebSockets.
   Go test client must raise the limit with `SetReadLimit`. The server keeps the default for what
   it reads.
 - `websocket.Accept` refuses an upgrade from another origin by default. Keep that default.
-- Behind a proxy that changes the scheme or host, the join URL would be wrong. A page opened on
-  `localhost` gives a QR code that a phone cannot use.
+- Behind a proxy that ends TLS or changes the host, `PUBLIC_URL` must be set, or the join URL is
+  wrong.
+
+## Later
+- **Send only the changes** if a real room hits this limit.
 
 ## Rejected alternatives
 - **Server-sent events:** the check and `docs/contract.md` support them, and they need no

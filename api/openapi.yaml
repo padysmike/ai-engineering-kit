@@ -78,9 +78,8 @@ paths:
         A PNG image of a QR code that holds the join URL of this room: the
         absolute address of the room in the UI (the route is in the UI ADR),
         with the room code in upper case. The URL never holds the presenter key
-        or a browser id. It starts with the scheme and host that this request
-        was sent to, so a page opened on localhost shows a code that a phone
-        cannot use. No key or browser id is needed, so an image
+        or a browser id. ADR 0006 says how the server chooses its scheme and
+        host. No key or browser id is needed to request the image, so an image
         element can load it.
       responses:
         "200":
@@ -269,14 +268,13 @@ paths:
         several browsers, so voted and reacted are always the receiver's own.
         The client replaces its whole room with each message and keeps no voted
         or reacted state of its own. On one connection a message never shows an
-        older state than the one before it. The client sends nothing else. After
-        the first message, the server sends each connection at most one message
-        about every 250 ms: changes that come sooner are merged into the next
-        message, which shows them all. If the first message is not a valid
-        WatchRequest, the server closes the connection with status 1008.
-        Whenever a connection ends, whatever its close status, the client calls getRoom to learn
-        whether the room still exists and connects again if it does. The test
-        check covers only the upgrade, not the messages; the tests of live
+        older state than the one before it. The client sends nothing else. The
+        server sends each connection at most one message per 250 ms: changes
+        that come sooner are merged into the next message, which shows them all.
+        If the first message is not a valid WatchRequest, the server closes the
+        connection with status 1008. Whenever a connection ends, whatever its
+        close status, the client calls getRoom to learn whether the room still
+        exists and connects again if it does. The test check covers only the upgrade, not the messages; the tests of live
         updates check those against WatchRequest and Room.
       responses:
         "101":
