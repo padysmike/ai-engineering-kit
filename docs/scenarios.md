@@ -37,6 +37,23 @@ func init() {
 }
 ```
 
+## Steps that drive the browser
+A scenario about what a person does in the browser runs against the real UI. `browserFor(sc)` in `app/scenario_browser_test.go` starts the app and a headless browser on first use and stops them after the scenario. Each name passed to `visitor` is its own device:
+
+```go
+func init() {
+	registerSteps(func(sc *godog.ScenarioContext) {
+		browser := browserFor(sc)
+
+		sc.Step(`^a visitor opens the home page$`, func(ctx context.Context) {
+			browser.visitor(ctx, "visitor").open("/")
+		})
+	})
+}
+```
+
+The scenario then also fails on a script error in a page and on a request or response that breaks `api/openapi.yaml`. The page helpers and the browser setup are in `docs/ui.md`.
+
 ## Rules for agents
 - Never edit an existing `.feature` file or an existing `*_steps_test.go`. The gate blocks it. Add a new feature file and a new steps file instead.
 - Steps must call real code. `When` steps record the result and `Then` steps assert it; a `Then` step that returns nil without checking is a vacuous test and will be caught in review.

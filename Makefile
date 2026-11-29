@@ -10,7 +10,7 @@ TEST_PACKAGES = $(or $(shell $(GO) list ./... | grep -v '/gate$$'),$(error could
 WARN_GATE_SKIPPED = @echo "warning: SKIP_GATE_TESTS=1: $@ leaves out gate/, so its tests and changed lines are not checked"
 endif
 
-.PHONY: check fmt-check vet lint test bdd coverage diff-coverage vuln validate-skills run gate-build
+.PHONY: check fmt-check vet lint test bdd ui coverage diff-coverage vuln validate-skills run gate-build
 
 check: fmt-check vet lint test bdd coverage diff-coverage validate-skills ## everything the gate runs
 
@@ -28,6 +28,9 @@ lint:
 test:
 	$(WARN_GATE_SKIPPED)
 	@$(GO) test -race $(TEST_PACKAGES)
+
+ui:
+	@$(GO) test ./app -run 'TestUI' -count=1 -v
 
 bdd:
 	@$(GO) test ./app -run TestFeatures -count=1 -v

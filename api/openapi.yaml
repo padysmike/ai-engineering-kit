@@ -1,0 +1,30 @@
+openapi: 3.1.0
+info:
+  title: Product API
+  version: 0.1.0
+  description: >
+    The contract between the web UI and the server. Every request and response
+    in the Go tests, the scenarios and the browser tests is checked against it.
+    See docs/contract.md.
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      summary: Tell whether the service is alive.
+      responses:
+        "200":
+          description: The service is alive.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+components:
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]

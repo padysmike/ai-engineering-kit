@@ -19,6 +19,8 @@ Report findings only. Do not edit code. Post comments only in the synthesis phas
 Do these for every PR. A failed check is at least `Important`.
 - **The base is current.** After a fetch, the PR head contains the latest base commit: `git merge-base --is-ancestor origin/<base> <head SHA>`. If not, ask for a rebase.
 - **Step files follow the rules** in the `write-steps` skill: `When` steps record and `Then` steps assert, per-scenario state goes through the shared helper, no buffering wrappers, no duplicate steps.
+- **The contract holds.** New handler tests use `contractCheckedServer(t)`, the UI calls the server only through `app/web/api.js`, and a change to `api/openapi.yaml` comes in its own pull request. A schema loosened to make a test pass is `Crucial`.
+- **UI changes have browser tests.** Coverage counts Go only, so check by hand that every change in `app/web/` has a test in an `app/*_ui_test.go` or a browser step, following `docs/ui.md`. A business rule repeated in the browser is at least `Important`.
 - **Edits to approved tests and scenarios stay minimal.** These are the test and `.feature` files already on the base branch. Adding is fine. An edit needs a reason in the PR, changes only what that reason requires, and needs a human at the gate. A removed or weakened assertion is `Crucial` unless the requirement itself changed.
 
 ## Phase 1: per-PR reviewers

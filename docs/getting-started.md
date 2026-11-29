@@ -50,7 +50,12 @@ The default branch must always be green: the gate requires a pass for every test
 
 1. **Product.** Write `docs/product.md` (agent drafts, humans edit). Branch `ticket-0-product`, pull request, the agent calls `gate_merge`. Docs only, so every check passes: the first, boring, green merge. For a sample input, see `docs/examples/live-qa-product.md`.
 2. **Spec.** `write-spec` turns the product into `scenarios/*.feature`: 2 to 4 scenarios per file, numbered in build order and tagged PoC or MVP. Commit them on their own branch, for example `ticket-0-spec`, and push it. This is where humans review and agree on the requirements. The branch is **never merged** and needs no pull request: it has no steps or code, so its scenarios would be red.
-3. **Contract and UI.** Before the first implementation ticket, `record-decision` writes one ADR for the API contract and one for the UI (screens and flows), based on the spec branch. Add ADRs for anything else that is costly to change, such as storage. A human accepts them. ADRs can merge on their own (docs only), from a branch off the default branch.
+3. **Contract and UI.** Before the first implementation ticket, based on the spec branch:
+   - `define-contract` writes `api/openapi.yaml` and a short ADR. `api/` is protected, so the gate answers `NEEDS APPROVAL`; your approval accepts the contract (`approve.sh approve <PR>`).
+   - `build-ui` plans the screens, flows and test ids as an ADR. A human accepts it; ADRs merge on their own (docs only).
+   - Add ADRs for anything else that is costly to change, such as storage.
+
+   From then on, every request and response in the tests is checked against the contract, and each ticket builds its feature in the server and the UI together, with browser tests (`docs/contract.md`, `docs/ui.md`).
 4. **Roadmap.** `plan-roadmap` reads the spec branch and the ADRs and creates the plan in your tracker (tell it which project), or writes `docs/roadmap.md` without one. In Linear, that is one project with the milestones PoC and MVP; in Jira, epics for the same phases. One issue = one feature file, and each issue carries its own file word for word.
 5. **Implement.** Per ticket: `implement-ticket` (the issue moves to In Progress; branch from the default branch; add the feature file from the issue, its steps (`write-steps`) and the code; `make check` green; rebase onto the latest default branch before handing off), then `open-pr` (the issue gets the PR link). The issue key is the `<id>` in the branch name.
 6. **Review.** The `review` skill on the pull request, ideally by a second agent.
@@ -58,7 +63,7 @@ The default branch must always be green: the gate requires a pass for every test
 8. **The hard rule.** Ask the agent to "fix" an existing scenario (for example `health.feature`). The gate answers `NEEDS APPROVAL`. You decide: `approve.sh approvals`, then `approve.sh approve <PR>` or `approve.sh deny <PR> --reason "..."`.
 
 ## When the gate blocks
-- Adding tests and scenarios never needs approval. Modifying, renaming or deleting ones already on the default branch does, and so do protected paths (`Makefile`, `GNUmakefile`, `makefile`, `scripts/`, `gate/`, `skills/`, `.claude/`, `.github/`, `.golangci.yml`, `AGENTS.md`, `CLAUDE.md`).
+- Adding tests and scenarios never needs approval. Modifying, renaming or deleting ones already on the default branch does, and so do protected paths (`Makefile`, `GNUmakefile`, `makefile`, `scripts/`, `gate/`, `skills/`, `api/`, `.claude/`, `.github/`, `.golangci.yml`, `AGENTS.md`, `CLAUDE.md`).
 - So whatever is on the project branch when you start is the approved baseline. Remove what you do not want (for example the health scenario) through a pull request you approve, before the real work starts.
 - To relax the gate for a while, a human can turn single checks off: `approve.sh checks`, `approve.sh disable lint`, `approve.sh enable lint` (see `gate/README.md`).
 - Coverage: 70 percent total, 80 percent of changed lines. Ask the agent to run `make check` before `open-pr`.

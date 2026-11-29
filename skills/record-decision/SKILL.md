@@ -16,7 +16,7 @@ metadata:
 ## Before the first implementation ticket
 Decide both of these in advance, so that tickets do not each invent their own. Check them against every feature file in the spec.
 
-- **API contract:** every operation with its request, response and errors, how a caller is identified, and how live updates arrive, if there are any.
-- **UI:** the screens, what each one shows, and the flows between them, including error and empty states.
+- **API contract:** use the `define-contract` skill. The operations live in `api/openapi.yaml`; the ADR holds only what the file cannot show, such as how a caller is identified and how live updates arrive.
+- **UI:** use the `build-ui` skill to plan the screens. The ADR holds the screens, what each one shows, the flows between them, the error and empty states, and the test ids.
 
-Write one ADR for each. Leave one out only if the product has no API or no UI. A human accepts them before the first ticket starts.
+Leave one out only if the product has no API or no UI. A human accepts them before the first ticket starts.

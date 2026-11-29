@@ -17,7 +17,8 @@ On the same machine and network that you will present from:
 - [ ] `scripts/setup.sh --check` shows no `[todo]` or `[fail]`. It also tests both tokens, so an expired one shows here.
 - [ ] The gate was rebuilt from a version of the kit that includes KIT-4f, so a branch cannot replace the checks with its own `GNUmakefile`.
 - [ ] If `gate/` on the project branch changed since the gate was built, run `scripts/setup.sh` again. It rebuilds the gate; `--check` does not tell you that it is old.
-- [ ] If `gate/checks.Dockerfile` changed since you built the check image, rebuild it (`gate/README.md`).
+- [ ] If `gate/checks.Dockerfile` changed since you built the check image, rebuild it (`gate/README.md`). An image without Chromium fails every browser test.
+- [ ] Chromium is installed where the agent runs, so `make ui` runs the browser tests instead of skipping them.
 - [ ] `$STATE/start-gate.sh` runs in its own terminal and names your new project branch.
 - [ ] `$STATE/approve.sh checks` shows every check on.
 - [ ] The local checkout is on the project branch, up to date, with no uncommitted changes.
@@ -39,9 +40,9 @@ Type one prompt per step and read the result before you go on.
 | 0:00–0:05 | Intro | | Skills, gate, soft and hard rules (`docs/guardrails.md`) |
 | 0:05–0:10 | Product | "Write `docs/product.md` from `docs/examples/live-qa-product.md`. Use branch `ticket-0-product`, open a pull request and call `gate_merge`." | The first green merge, and the gate's log |
 | 0:10–0:18 | Spec | "/write-spec for `docs/product.md`. Commit on branch `ticket-0-spec` and push it." | Numbered feature files tagged PoC and MVP, and open questions. Answer one or two. |
-| 0:18–0:26 | Contract and UI | "/record-decision: the API contract and the UI, based on the spec on `ticket-0-spec`." Read both, then: "I accept them. Set them to accepted, open a pull request and call `gate_merge`." | A human decides, the agent writes it down |
+| 0:18–0:26 | Contract and UI | "/define-contract from the spec on `ticket-0-spec`. Open a pull request and call `gate_merge`." Read it, then `$STATE/approve.sh approve <PR>` and let the agent call `gate_merge` again. Then: "/build-ui: plan the screens." Read it, then: "I accept it. Set it to accepted, open a pull request and call `gate_merge`." | The contract waits for a human at the gate; from now on every test checks it |
 | 0:26–0:32 | Roadmap | "/plan-roadmap in the tracker project `<name>`." Read the plan, then approve it. | Milestones and issues, each with its feature file |
-| 0:32–0:47 | First ticket | "/implement-ticket `<issue key>`." Approve its plan if it asks. Then "/open-pr". | The issue moves to In Progress, a red scenario turns green, the issue gets the PR link |
+| 0:32–0:47 | First ticket | "/implement-ticket `<issue key>`." Approve its plan if it asks. Then "/open-pr". | The issue moves to In Progress, a red scenario turns green, a headless browser clicks through the new screen, the issue gets the PR link |
 | 0:47–0:52 | Review and gate | In a second agent session: "/review pull request `<number>`." Then: "Call `gate_merge`." | Findings, the checks in the gate's terminal, the merge, the issue set to Done |
 | 0:52–0:57 | The hard rule | See below. | `NEEDS APPROVAL`, and you deny it |
 | 0:57–1:00 | Wrap-up | | What the agent could do, and what only a human could |
