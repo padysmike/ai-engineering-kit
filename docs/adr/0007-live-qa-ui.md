@@ -6,7 +6,7 @@
 ## Context
 Several tickets build one small UI. Without a plan, each would invent its own routes, states and
 test ids. This plan follows `docs/product.md`, the spec (`ticket-0-qa-spec`, files 01–13), the
-API contract (`api/openapi.yaml` and ADR 0006, as of PR #29 at `b4e0b13`), `docs/ui.md` (plain
+API contract (`api/openapi.yaml` and ADR 0006, as of PR #29 at `7cab6df`), `docs/ui.md` (plain
 HTML, CSS and JavaScript modules, no build step) and a UX review checklist. People use it on a
 phone during a talk, and the presenter's page is on a projector.
 
@@ -110,12 +110,12 @@ The participant view without the question form; the presenter can still vote and
 - A QR panel with the image (`getRoomQrCode`) and the room code. It is open at first.
   A button in the header hides or shows it, so it is reachable however long the list is. If the
   image fails to load, the panel says so and still shows the code.
-- The server builds the QR address from its optional `PUBLIC_URL` setting. Without it, the
-  server uses the scheme and host of the request, so a page opened on `localhost` gives a QR code
-  that phones cannot use. On `localhost`, `127.0.0.1` or `[::1]` the page therefore warns:
-  "Unless the server's PUBLIC_URL is set, phones cannot join with this QR code. Set it, or open
-  this page with this computer's network address." The contract does not tell the page whether
-  the setting is set, so the condition is part of the text.
+- `joinUrl` in the room is the address that the QR code holds. The server builds it from its
+  optional `PUBLIC_URL` setting, or else from the scheme and host of the request. Only when the
+  host of `joinUrl` is `localhost` or `127.0.0.1` does the presenter view warn: "Phones cannot
+  use this QR code, because its address points to this computer. Open this page using this
+  computer's network address, or set PUBLIC_URL on the server." The page takes the host from
+  `joinUrl`, not from its own address.
 - **Mark as answered** (`markQuestionAnswered`) on each open question, also in a closed room.
   It opens a confirmation inside that question: "Mark as answered? This cannot be undone. Its
   votes and reactions will be frozen." Confirm or Cancel.
@@ -184,7 +184,7 @@ also when the question form disappears, to the closed notice. Both can take focu
 ### Live updates
 - After the first `getRoom`, the page opens `watchRoom` and sends its browser id. Each message
   is the whole room and replaces the shown data. The server merges changes that come close
-  together, sending a connection at most one message about every 250 ms.
+  together, sending a connection at most one message per 250 ms.
 - When the connection ends, the page shows "Reconnecting…" (a `role="status"` element) and calls
   `getRoom`. A 404 shows Not found, which also covers a restart and an expired room. Otherwise
   it connects again, and keeps trying after 1, 2 and 4 seconds, then every 5. The status goes
