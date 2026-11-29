@@ -35,7 +35,9 @@ phone during a talk, and the presenter's page is on a projector.
 - A draft question is kept in memory only. A reload loses it.
 
 Files: `app.js` (start, routing, storage), `api.js`, `dom.js` (shared element, focus and error
-helpers), `screens/home.js`, `screens/room.js`, `screens/question.js` and `style.css`.
+helpers), `screens/home.js`, `screens/room.js`, `screens/question.js`, `screens/post-form.js`
+(the participant's question form), `screens/reload.js` (reloading the room after an action, and
+Reload room) and `style.css`.
 
 `api.js` exports one function per `operationId`. `watchRoom` opens the WebSocket there. The QR
 function does not fetch: it returns the image URL for the `src` of an `<img>`.

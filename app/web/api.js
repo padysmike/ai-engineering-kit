@@ -46,9 +46,15 @@ async function request(method, path, options = {}) {
   }
 }
 
+// Whether the server may have done what was asked although the request failed.
+export const mayHaveSucceeded = (error) => error.status === 0 || error.status >= 500;
+
 export const getHealth = () => request("GET", "/healthz");
 
 export const openRoom = () => request("POST", "/api/rooms");
 
 export const getRoom = (code, browserId) =>
   request("GET", `/api/rooms/${encodeURIComponent(code)}`, { headers: { "X-Browser-Id": browserId } });
+
+export const postQuestion = (code, text) =>
+  request("POST", `/api/rooms/${encodeURIComponent(code)}/questions`, { body: { text } });

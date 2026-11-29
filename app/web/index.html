@@ -38,6 +38,13 @@
         <h1>Room <span class="room-code" data-testid="room-code"></span></h1>
       </header>
       <p data-testid="presenter-notice" hidden>Presenter controls work only in this browser on this device.</p>
+      <form id="post-form" hidden>
+        <label for="question-input">Your question</label>
+        <textarea id="question-input" data-testid="question-input" rows="3" enterkeyhint="send"></textarea>
+        <span data-testid="question-counter">0 / 280</span>
+        <button type="submit" data-testid="post-button">Send question</button>
+      </form>
+      <p data-testid="post-status" role="status"></p>
       <p data-testid="empty-state" hidden></p>
       <ul data-testid="question-list"></ul>
     </div>
@@ -46,6 +53,7 @@
 <div class="error-bar">
   <p role="alert" data-testid="error" hidden></p>
   <button type="button" data-testid="error-dismiss" hidden>Dismiss</button>
+  <button type="button" data-testid="reload-room-button" hidden>Reload room</button>
 </div>
 </body>
 </html>
