@@ -322,14 +322,23 @@ mcp_clients() {
     say "  URL $URL, transport HTTP, header 'Authorization: Bearer <contents of $SECRETS/gate-mcp-token>'"
     return
   fi
-  if claude mcp get gate > /dev/null 2>&1; then ok "Claude Code knows the gate (this project)"
+  local token registered
+  token=$(cat "$SECRETS/gate-mcp-token")
+  if registered=$(claude mcp get gate 2> /dev/null); then
+    if [[ $registered == *"URL: $URL"* && $registered == *"Bearer $token"* ]]; then
+      ok "Claude Code knows the gate (this project)"
+      tracker
+      return
+    fi
+    todo "Claude Code has the gate with an old URL or token"
   else
     todo "the gate is not registered in Claude Code"
-    if ! checking; then
-      say "Claude config: ${CLAUDE_CONFIG_DIR:-$HOME/.claude} (for a sandbox, use the config it mounts)"
-      claude mcp add --scope local --transport http gate "$URL" --header "Authorization: Bearer $(cat "$SECRETS/gate-mcp-token")" > /dev/null
-      ok "registered the gate in Claude Code for this project"
-    fi
+  fi
+  if ! checking; then
+    say "Claude config: ${CLAUDE_CONFIG_DIR:-$HOME/.claude} (for a sandbox, use the config it mounts)"
+    [ -z "$registered" ] || claude mcp remove gate --scope local > /dev/null 2>&1 || true
+    claude mcp add --scope local --transport http gate "$URL" --header "Authorization: Bearer $token" > /dev/null
+    ok "registered the gate in Claude Code for this project"
   fi
   tracker
 }
