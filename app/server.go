@@ -10,7 +10,12 @@ import (
 var webFS embed.FS
 
 func newServer() http.Handler {
+	return newServerWithPublicURL("")
+}
+
+func newServerWithPublicURL(publicURL string) http.Handler {
 	mux := http.NewServeMux()
+	roomAPI{rooms: newRoomStore(), publicURL: publicURL}.register(mux)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))

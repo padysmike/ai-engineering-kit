@@ -1,0 +1,81 @@
+package main
+
+import (
+	"encoding/json"
+	"log"
+	"net/http"
+	"regexp"
+)
+
+const (
+	browserIDHeader       = "X-Browser-Id"
+	invalidRequestMessage = "The request is not valid"
+	roomNotFoundMessage   = "This room does not exist"
+)
+
+var browserIDPattern = regexp.MustCompile(`^[A-Za-z0-9-]{16,64}$`)
+
+type roomAPI struct {
+	rooms     *roomStore
+	publicURL string
+}
+
+type openedRoomResponse struct {
+	Code         string `json:"code"`
+	PresenterKey string `json:"presenterKey"`
+	JoinURL      string `json:"joinUrl"`
+}
+
+type roomResponse struct {
+	Code      string     `json:"code"`
+	JoinURL   string     `json:"joinUrl"`
+	Closed    bool       `json:"closed"`
+	Questions []struct{} `json:"questions"`
+}
+
+type errorResponse struct {
+	Message string `json:"message"`
+}
+
+func (a roomAPI) register(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/rooms", a.openRoom)
+	mux.HandleFunc("GET /api/rooms/{code}", a.getRoom)
+}
+
+func (a roomAPI) openRoom(w http.ResponseWriter, r *http.Request) {
+	opened := a.rooms.open()
+	writeJSON(w, http.StatusCreated, openedRoomResponse{
+		Code:         opened.code,
+		PresenterKey: opened.presenterKey,
+		JoinURL:      joinURL(a.publicURL, r, opened.code),
+	})
+}
+
+func (a roomAPI) getRoom(w http.ResponseWriter, r *http.Request) {
+	if !browserIDPattern.MatchString(r.Header.Get(browserIDHeader)) {
+		refuse(w, http.StatusBadRequest, invalidRequestMessage)
+		return
+	}
+	found, ok := a.rooms.find(r.PathValue("code"))
+	if !ok {
+		refuse(w, http.StatusNotFound, roomNotFoundMessage)
+		return
+	}
+	writeJSON(w, http.StatusOK, roomResponse{
+		Code:      found.code,
+		JoinURL:   joinURL(a.publicURL, r, found.code),
+		Questions: []struct{}{},
+	})
+}
+
+func refuse(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, errorResponse{Message: message})
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(body); err != nil {
+		log.Printf("writing the response: %v", err)
+	}
+}

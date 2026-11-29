@@ -10,11 +10,22 @@ import (
 const headerReadTimeout = 10 * time.Second
 
 func main() {
-	addr := os.Getenv("ADDR")
+	srv, err := configuredServer(os.Getenv)
+	if err != nil {
+		log.Fatalf("not starting: %v", err)
+	}
+	log.Printf("listening on %s", srv.Addr)
+	log.Fatal(srv.ListenAndServe())
+}
+
+func configuredServer(getenv func(string) string) (*http.Server, error) {
+	publicURL, err := parsePublicURL(getenv(publicURLEnv))
+	if err != nil {
+		return nil, err
+	}
+	addr := getenv("ADDR")
 	if addr == "" {
 		addr = ":8080"
 	}
-	srv := &http.Server{Addr: addr, Handler: newServer(), ReadHeaderTimeout: headerReadTimeout}
-	log.Printf("listening on %s", addr)
-	log.Fatal(srv.ListenAndServe())
+	return &http.Server{Addr: addr, Handler: newServerWithPublicURL(publicURL), ReadHeaderTimeout: headerReadTimeout}, nil
 }

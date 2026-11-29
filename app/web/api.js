@@ -1,6 +1,9 @@
 // The only module that talks to the server. One exported function per
 // operationId in api/openapi.yaml, with the same name.
 
+const REQUEST_TIMEOUT_MS = 10_000;
+const UNREACHABLE_MESSAGE = "Could not reach the server";
+
 export class ApiError extends Error {
   constructor(status, message) {
     super(message);
@@ -17,20 +20,35 @@ async function errorMessage(response) {
   }
 }
 
-async function request(method, path, { token, body } = {}) {
-  const headers = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  let response;
-  try {
-    response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store" });
-  } catch {
-    throw new ApiError(0, "Could not reach the server");
-  }
+async function send(method, path, { token, headers = {}, body }) {
+  const allHeaders = { ...headers };
+  if (token) allHeaders.Authorization = `Bearer ${token}`;
+  if (body !== undefined) allHeaders["Content-Type"] = "application/json";
+  const response = await fetch(path, {
+    method,
+    headers: allHeaders,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: "no-store",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
   if (!response.ok) {
     throw new ApiError(response.status, await errorMessage(response));
   }
   return response.status === 204 ? null : response.json();
 }
 
+async function request(method, path, options = {}) {
+  try {
+    return await send(method, path, options);
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(0, UNREACHABLE_MESSAGE);
+  }
+}
+
 export const getHealth = () => request("GET", "/healthz");
+
+export const openRoom = () => request("POST", "/api/rooms");
+
+export const getRoom = (code, browserId) =>
+  request("GET", `/api/rooms/${encodeURIComponent(code)}`, { headers: { "X-Browser-Id": browserId } });

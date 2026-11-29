@@ -3,16 +3,49 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Product skeleton</title>
+<title>Live Q&amp;A</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <main>
-  <h1>Product skeleton</h1>
-  <p>Replace this page with the product built from the scenarios.</p>
-  <p>Service: <output data-testid="service-status">checking</output></p>
-  <p role="alert" data-testid="error" hidden></p>
+  <section id="home-screen" hidden>
+    <h1>Live Q&amp;A</h1>
+    <form id="join-form">
+      <label for="code-input">Room code</label>
+      <input id="code-input" data-testid="code-input" required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+      <button type="submit" data-testid="join-button">Join</button>
+    </form>
+    <hr>
+    <button type="button" data-testid="open-room-button">Open a room</button>
+    <p data-testid="open-room-notice">You can present only from this browser on this device. Clearing its data or closing a private window loses the presenter controls.</p>
+    <p class="service">Service: <output data-testid="service-status">checking</output></p>
+  </section>
+
+  <section id="room-screen" hidden>
+    <p data-testid="room-loading" role="status" hidden>Loading room…</p>
+    <div id="room-failed" data-testid="load-failed" hidden>
+      <p>The room could not be loaded.</p>
+      <button type="button" data-testid="retry-button">Retry</button>
+    </div>
+    <div data-testid="room-not-found" hidden>
+      <h1>This room does not exist</h1>
+      <p>The code may be wrong, or the room was deleted. Rooms are deleted after 30 days and when the server restarts.</p>
+      <button type="button" data-testid="back-home-button">Back to the start</button>
+    </div>
+    <div id="room-content" hidden>
+      <header class="room-header">
+        <h1>Room <span class="room-code" data-testid="room-code"></span></h1>
+      </header>
+      <p data-testid="presenter-notice" hidden>Presenter controls work only in this browser on this device.</p>
+      <p data-testid="empty-state" hidden></p>
+      <ul data-testid="question-list"></ul>
+    </div>
+  </section>
 </main>
+<div class="error-bar">
+  <p role="alert" data-testid="error" hidden></p>
+  <button type="button" data-testid="error-dismiss" hidden>Dismiss</button>
+</div>
 </body>
 </html>
