@@ -33,8 +33,11 @@ questions the presenter answers first.
 ## System design
 - **Data:** rooms, posts, votes and reactions, kept only in RAM. No database, no files. A restart
   deletes everything.
-- **Size:** about 50 people per room, a few rooms at once. Posts up to 280 characters, a few hundred
-  posts per room at most. Everything fits in a few megabytes.
+- **Size:** about 50 people per room, a few rooms at once. Posts up to 280 characters. At this size
+  everything fits in a few megabytes.
+- **Limits:** at most 100 open rooms per server and 500 questions per room. Anything over a limit is
+  refused with a clear message, and nothing already stored changes. A closed room counts toward the
+  room limit until it expires; expired and deleted rooms do not count.
 - **Devices:** phone and laptop, current browsers.
 - **Architecture:** one Go server serves the web page and a JSON API, and pushes changes to the
   browsers over WebSockets. The front end is JavaScript with a small framework or none (see
