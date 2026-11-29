@@ -68,6 +68,27 @@ paths:
           $ref: "#/components/responses/InvalidInput"
         "404":
           $ref: "#/components/responses/RoomNotFound"
+  /api/rooms/{code}/qr:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    get:
+      operationId: getRoomQrCode
+      summary: Show the room's QR code.
+      description: >
+        A PNG image of a QR code that holds the join URL of this room: the
+        absolute address of the room in the UI (the route is in the UI ADR),
+        with the room code in upper case. The URL never holds the presenter key
+        or a browser id. It starts with the scheme and host that this request
+        was sent to (provisional), so a page opened on localhost shows a code
+        that a phone cannot use. No key or browser id is needed, so an image
+        element can load it.
+      responses:
+        "200":
+          description: The QR code image.
+          content:
+            image/png: {}
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
   /api/rooms/{code}/questions:
     parameters:
       - $ref: "#/components/parameters/RoomCode"
@@ -76,9 +97,9 @@ paths:
       summary: Post a question anonymously.
       description: >
         The request carries no browser id, so a question is never linked to the
-        browser that posted it. The server removes whitespace around the text
-        (provisional). What is left must have 1 to 280 characters, counted as
-        Unicode code points (provisional). Messages of the 400 refusal: "A
+        browser that posted it. The server removes whitespace around the text.
+        What is left must have 1 to 280 characters, counted as Unicode code
+        points. Messages of the 400 refusal: "A
         question cannot be empty" and "A question can have at most 280
         characters". A room holds at most 500 questions, answered ones
         included. Messages of the 409 refusal: "The room is closed" and "This
@@ -225,14 +246,17 @@ paths:
         A WebSocket upgrade. All messages are text frames holding one JSON
         object. The client sends one message, first: WatchRequest, with its
         browser id (a browser cannot set headers on a WebSocket, and an id never
-        goes into a URL). The server answers with a Room message, and sends a
-        new one within 1 second of every change in this room: a new question, a
-        vote added or taken back, a reaction added or removed, a question marked
-        as answered (also in a closed room), the room closed (Room.closed and
-        Question.answered carry the last two). Each message is the whole room as
-        getRoom would answer it for that browser id, including that browser's
-        own voted and reacted flags, and replaces what the client had. The
-        client sends nothing else. If the first message is not a valid WatchRequest,
+        goes into a URL). The server answers with a Room message. Within 1 second
+        of every change in this room it sends a Room message that includes the
+        change: a new question, a vote added or taken back, a reaction added or
+        removed, a question marked as answered (also in a closed room), the room
+        closed (Room.closed and Question.answered carry the last two). Each
+        message is the whole room as getRoom would answer it for the browser id
+        of this connection. The server never sends one shared message to
+        several browsers, so voted and reacted are always the receiver's own.
+        The client replaces its whole room with each message and keeps no voted
+        or reacted state of its own. On one connection a message never shows an
+        older state than the one before it. The client sends nothing else. If the first message is not a valid WatchRequest,
         the server closes the connection with status 1008. Whenever a connection
         ends, whatever its close status, the client calls getRoom to learn
         whether the room still exists and connects again if it does. The test

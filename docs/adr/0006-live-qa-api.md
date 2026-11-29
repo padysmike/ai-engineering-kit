@@ -25,11 +25,22 @@ presenter a secret key, and pushes changes over WebSockets.
 - **Rules stay in the server.** Request schemas check shape only. Text limits and the emoji set
   are checked by the server, because the contract check also fails a test on an invalid request,
   and the scenarios send values that must be refused. The server also sorts the questions.
+- **Question text.** The server trims surrounding whitespace, then counts Unicode code points:
+  1 to 280. A text of only whitespace is empty. A character counter in the UI must count the same
+  way. An emoji made of several code points counts as several.
 - **Live updates** use a WebSocket per open room, as the product doc says, instead of the
   `text/event-stream` default of `docs/contract.md`. The client sends its browser id as the first
   message. The server then sends the whole room, personalised for that id, at once and after every
   change. Actions are HTTP requests, never WebSocket messages, so they work and are tested without
-  the socket.
+  the socket. Each connection gets its own message, so no viewer receives another viewer's state,
+  and the client keeps no vote or reaction state beside the last room it received.
+- **WebSocket library:** `github.com/coder/websocket`, approved by a human.
+- **QR code:** the server draws it as a PNG, so the UI needs no JavaScript library and no build
+  step. A human approved a Go encoder. The proposed library is `github.com/makiuchi-d/gozxing`,
+  which can also be the approved test decoder. The contract does not depend on it. The join URL
+  takes its scheme and host from the request (provisional), so the server needs no setting for
+  its public address.
+- The ticket that first uses a library adds it to `go.mod`.
 
 ## Consequences
 - A new, missed or reordered change needs no special handling: each message replaces the whole
@@ -41,14 +52,24 @@ presenter a secret key, and pushes changes over WebSockets.
   Revisit with change messages if that is too slow on the venue's network.
 - A person who clears the browser's storage or uses a second browser can vote again. Without
   accounts this is accepted.
+- `reactToQuestion` is a toggle, so it is not safe to repeat. The UI must not retry it by
+  itself; the next room it receives shows what the server has.
 - Whoever learns a browser id can change that browser's votes and reactions. The server must not
   log it.
 - The contract check sees only the WebSocket upgrade. Tests of live updates must check the
   messages against the `WatchRequest` and `Room` schemas.
-- The Go standard library has no WebSocket server. The live updates ticket needs a library, which
-  a human has to approve. The contract check wraps the response writer and offers the connection
-  only through `Unwrap`, so the library must take it over through `http.ResponseController` (or
-  follow `Unwrap`), and must report status 101 through `WriteHeader`.
+- `watchRoom` passes the contract check without changing it. The check's response writer is not
+  an `http.Hijacker`; `coder/websocket` (checked with v1.8.15) follows its `Unwrap` to take over
+  the connection and writes status 101 through `WriteHeader`, which the check records. The
+  handler must pass its response writer to `websocket.Accept`, and any other wrapper around it
+  needs `Unwrap` too. The check judges the upgrade when the handler returns, so a test must end
+  the connection and wait for that before it relies on the result.
+- `coder/websocket` refuses messages over 32 KiB by default. A room message can be larger, so a
+  Go test client must raise the limit with `SetReadLimit`. The server keeps the default for what
+  it reads.
+- `websocket.Accept` refuses an upgrade from another origin by default. Keep that default.
+- Behind a proxy that changes the scheme or host, the join URL would be wrong. A page opened on
+  `localhost` gives a QR code that a phone cannot use.
 
 ## Rejected alternatives
 - **Server-sent events:** the check and `docs/contract.md` support them, and they need no
@@ -59,6 +80,8 @@ presenter a secret key, and pushes changes over WebSockets.
   order and gaps and keep its own copy of the sorting rule.
 - **The browser id in the WebSocket URL or the subprotocol header:** URLs end up in logs, and the
   subprotocol header is not meant to carry identity.
+- **Drawing the QR code in the browser:** it needs a vendored JavaScript library or an encoder
+  of our own.
 - **A cookie for identity:** it is sent without the page asking, which needs protection against
   cross-site requests.
 - **An id issued by the server:** one more operation, and no stronger without accounts.
