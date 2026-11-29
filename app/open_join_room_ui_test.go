@@ -12,6 +12,11 @@ const (
 	// network, as many times as asked.
 	failRequestsTo = `(() => { const real = window.fetch; let left = %d; window.fetch = (path, options) => path.startsWith(%q) && left-- > 0 ? Promise.reject(new TypeError("offline")) : real(path, options); return true })()`
 	neverAnswer    = `(() => { window.fetch = () => new Promise(() => {}); return true })()`
+	// failLater makes every request fail like a lost network, late enough for
+	// the browser to take the focus from a disabled or hidden button first.
+	failLater      = `(() => { window.fetch = () => new Promise((_, reject) => setTimeout(() => reject(new TypeError("offline")), 300)); return true })()`
+	focusElement   = `(() => { document.querySelector('[data-testid=%q]').focus(); return true })()`
+	recordRequests = `(() => { const real = window.fetch; window.requested = []; window.fetch = (path, options) => { window.requested.push(path); return real(path, options) }; return true })()`
 )
 
 // openRoomInUI opens a room on a new device and returns its page and code.
@@ -183,5 +188,79 @@ func TestUI_Room_LoadFails_RetryShowsTheRoom(t *testing.T) {
 	participant.waitForText("room-code", code)
 	if participant.isVisible("error") || participant.isVisible("retry-button") {
 		t.Error("the failure stays on screen after a successful retry")
+	}
+}
+
+func TestUI_Home_CodeWithOtherCharacters_IsNotFoundWithoutARequest(t *testing.T) {
+	visitor := startUI(t).visitor()
+	visitor.open("/")
+	visitor.waitForText("service-status", "ok")
+	visitor.evaluate(recordRequests)
+
+	visitor.fill("code-input", "a/b\r")
+
+	visitor.text("room-not-found")
+	if got := visitor.read(`window.requested.filter(path => path.startsWith("/api/")).join()`); got != "" {
+		t.Errorf("requested %s, want no request", got)
+	}
+}
+
+func TestUI_Home_OpenRoomFails_FocusReturnsUnlessThePersonMovedOn(t *testing.T) {
+	tests := []struct{ name, movesTo, wantFocus string }{
+		{"WHEN the focus stayed on the button THEN it returns there", "", "open-room-button"},
+		{"WHEN the person moved to the code field THEN the focus stays there", "code-input", "code-input"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			visitor := startUI(t).visitor()
+			visitor.open("/")
+			visitor.waitForText("service-status", "ok")
+			visitor.evaluate(failLater)
+			visitor.evaluate(fmt.Sprintf(focusElement, "open-room-button"))
+
+			visitor.click("open-room-button")
+			if tc.movesTo != "" {
+				visitor.evaluate(fmt.Sprintf(focusElement, tc.movesTo))
+			}
+
+			visitor.waitForText("error", "Could not reach the server")
+			if got := visitor.focusedTestID(); got != tc.wantFocus {
+				t.Errorf("focus is on %q, want %q", got, tc.wantFocus)
+			}
+		})
+	}
+}
+
+func TestUI_Room_RetryFailsAgain_FocusReturnsToRetry(t *testing.T) {
+	visitor := startUI(t).visitor()
+	visitor.open("/")
+	visitor.waitForText("service-status", "ok")
+	visitor.evaluate(failLater)
+	visitor.fill("code-input", "NOROOM\r")
+	visitor.text("retry-button")
+
+	visitor.click("retry-button")
+
+	visitor.text("retry-button")
+	if got := visitor.focusedTestID(); got != "retry-button" {
+		t.Errorf("focus is on %q, want retry-button", got)
+	}
+}
+
+func TestUI_Room_LoadFailsAndErrorIsDismissed_TheExplanationStays(t *testing.T) {
+	visitor := startUI(t).visitor()
+	visitor.open("/")
+	visitor.waitForText("service-status", "ok")
+	visitor.evaluate(fmt.Sprintf(failRequestsTo, 1, "/api/rooms/"))
+	visitor.fill("code-input", "NOROOM\r")
+	visitor.waitForText("error", "Could not reach the server")
+
+	visitor.click("error-dismiss")
+
+	if got := visitor.text("load-failed"); !strings.Contains(got, "The room could not be loaded.") {
+		t.Errorf("the failed room screen shows %q", got)
+	}
+	if visitor.isVisible("error") || !visitor.isVisible("retry-button") {
+		t.Error("want only the error dismissed, with Retry still there")
 	}
 }

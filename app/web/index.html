@@ -24,7 +24,8 @@
 
   <section id="room-screen" hidden>
     <p data-testid="room-loading" role="status" hidden>Loading room…</p>
-    <div id="room-failed" hidden>
+    <div id="room-failed" data-testid="load-failed" hidden>
+      <p>The room could not be loaded.</p>
       <button type="button" data-testid="retry-button">Retry</button>
     </div>
     <div data-testid="room-not-found" hidden>

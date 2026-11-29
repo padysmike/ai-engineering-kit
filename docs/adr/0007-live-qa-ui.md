@@ -34,8 +34,8 @@ phone during a talk, and the presenter's page is on a projector.
   page shows the message and keeps the stored key.
 - A draft question is kept in memory only. A reload loses it.
 
-Files: `app.js` (start, routing, storage), `api.js`, `screens/home.js`, `screens/room.js`,
-`screens/question.js` and `style.css`.
+Files: `app.js` (start, routing, storage), `api.js`, `dom.js` (shared element, focus and error
+helpers), `screens/home.js`, `screens/room.js`, `screens/question.js` and `style.css`.
 
 `api.js` exports one function per `operationId`. `watchRoom` opens the WebSocket there. The QR
 function does not fetch: it returns the image URL for the `src` of an `<img>`.
@@ -69,8 +69,8 @@ that emoji's `reacted` is true and `reactToQuestion` otherwise. `api.js` URL-enc
 | State | What the person sees |
 |---|---|
 | Loading | "Loading room…" |
-| Load failed (network, or a refusal other than 404) | the message and a Retry button |
-| Not found (404) | "This room does not exist", then "The code may be wrong, or the room was deleted. Rooms are deleted after 30 days and when the server restarts." and a button to Home that focuses the code field. No questions or room actions |
+| Load failed (network, or a refusal other than 404) | the message in the error element, the lasting text "The room could not be loaded." and a Retry button. After a Retry that fails, the focus returns to it |
+| Not found (404, or at once and without a request for a code with anything but letters and digits) | "This room does not exist", then "The code may be wrong, or the room was deleted. Rooms are deleted after 30 days and when the server restarts." and a button to Home that focuses the code field. No questions or room actions |
 | Empty, open | participant: "No questions yet. Ask the first one." Presenter: "No questions yet. Share the QR code or the room code." |
 | Empty, closed | "No questions were asked in this room." No invitation |
 | Closed | a lasting text notice, "This room is closed. You can still read the questions." Counts stay readable; vote and reaction buttons are disabled |
@@ -236,7 +236,7 @@ the first ticket that needs this adds a scoped helper in a new test file.
 |---|---|
 | Everywhere | `error`, `error-dismiss` |
 | Home | `code-input`, `join-button`, `open-room-button`, `open-room-notice`, `service-status` |
-| Room states | `room-loading`, `retry-button`, `reload-room-button`, `room-not-found`, `back-home-button`, `empty-state`, `closed-notice`, `connection-status` |
+| Room states | `room-loading`, `load-failed`, `retry-button`, `reload-room-button`, `room-not-found`, `back-home-button`, `empty-state`, `closed-notice`, `connection-status` |
 | Room | `room-code` (once per page: in the header), `question-list` |
 | Question | `question`, `question-text`, `answered-label`, `vote-button`, `vote-count` |
 | Reactions | buttons `reaction-thumbs-up` (👍), `reaction-heart` (❤️), `reaction-joy` (😂), `reaction-thinking` (🤔), `reaction-clap` (👏); each count is the same id with `-count` |

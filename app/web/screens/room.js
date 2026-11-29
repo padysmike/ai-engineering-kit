@@ -1,6 +1,7 @@
 import { getRoom } from "../api.js";
-import { byTestId, clearError, showError } from "../dom.js";
+import { byTestId, clearError, rememberFocus, showError } from "../dom.js";
 
+const ROOM_CODE_TEXT = /^[A-Za-z0-9]+$/;
 const EMPTY_FOR_PARTICIPANT = "No questions yet. Ask the first one.";
 const EMPTY_FOR_PRESENTER = "No questions yet. Share the QR code or the room code.";
 
@@ -30,6 +31,7 @@ export function createRoom(context) {
 
   async function load() {
     const isCurrent = context.watchVisit();
+    const restoreRetryFocus = rememberFocus(byTestId("retry-button"));
     showState("loading");
     try {
       const room = await getRoom(requestedCode, device.browserId());
@@ -39,7 +41,9 @@ export function createRoom(context) {
       requestedCode = room.code;
       render(room, device.presenterKey(room.code) !== null);
     } catch (error) {
-      if (isCurrent()) showFailure(error);
+      if (!isCurrent()) return;
+      showFailure(error);
+      restoreRetryFocus();
     }
   }
 
@@ -60,7 +64,10 @@ export function createRoom(context) {
   return {
     show(code) {
       requestedCode = code;
-      load();
+      // The contract answers any other text like an unknown code, and some of
+      // it, such as a slash, would not reach getRoom's path.
+      if (ROOM_CODE_TEXT.test(code)) load();
+      else showState("notFound");
     },
   };
 }

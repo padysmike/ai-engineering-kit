@@ -1,5 +1,5 @@
 import { getHealth, openRoom } from "../api.js";
-import { byTestId, clearError, showError } from "../dom.js";
+import { byTestId, clearError, rememberFocus, showError } from "../dom.js";
 
 async function showServiceStatus(isCurrent) {
   try {
@@ -15,19 +15,25 @@ async function openNewRoom(context) {
   const button = byTestId("open-room-button");
   const label = button.textContent;
   const isCurrent = context.watchVisit();
+  const restoreFocus = rememberFocus(button);
+  let failure = null;
   button.disabled = true;
   button.textContent = "Opening…";
   try {
     const { code, presenterKey } = await openRoom();
     context.device.keepPresenterKey(code, presenterKey);
-    if (!isCurrent()) return;
-    clearError();
-    context.goToRoom(code);
+    if (isCurrent()) {
+      clearError();
+      context.goToRoom(code);
+    }
   } catch (error) {
-    if (isCurrent()) showError(error.message);
-  } finally {
-    button.disabled = false;
-    button.textContent = label;
+    failure = error;
+  }
+  button.disabled = false;
+  button.textContent = label;
+  if (failure && isCurrent()) {
+    showError(failure.message);
+    restoreFocus();
   }
 }
 
