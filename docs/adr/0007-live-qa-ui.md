@@ -92,13 +92,14 @@ A disabled button still shows whether this browser had voted or reacted.
   "Question sent" near the form in a `role="status"` element (`post-status`). It matters because
   a new question may sort off screen. It is cleared when the person starts the next question or
   submits again. A refusal or a network failure keeps the draft. After a network failure or
-  timeout the page adds: "Your question may not have been sent. Check the list before you send
-  it again."
+  timeout, `post-status` shows: "Your question may not have been sent. Check the list before you
+  send it again."
 - When the room closes, a short explanation replaces the form: "This room is closed, so no more
   questions can be posted." Text that was not sent stays below it, read-only and selectable,
   under "Your question was not sent:". If the page cannot know, after a network failure or
-  timeout of that text, the heading is "Your question may not have been sent:". The same happens
-  if the room disappears.
+  timeout of that text, it leaves that heading out, and `post-status`, which stays outside the
+  replaced form, shows that the question may not have been sent. The same happens if the room
+  disappears.
 - The closing update can arrive before the answer to a pending post, so the page waits for that
   answer before it calls the text unsent. After a success it removes the sent text and still
   shows "Question sent", which stays outside the replaced form. Text typed after sending counts
@@ -112,10 +113,16 @@ The participant view without the question form; the presenter can still vote and
   image fails to load, the panel says so and still shows the code.
 - `joinUrl` in the room is the address that the QR code holds. The server builds it from its
   optional `PUBLIC_URL` setting, or else from the scheme and host of the request. Only when the
-  host of `joinUrl` is `localhost` or `127.0.0.1` does the presenter view warn: "Phones cannot
-  use this QR code, because its address points to this computer. Open this page using this
-  computer's network address, or set PUBLIC_URL on the server." The page takes the host from
-  `joinUrl`, not from its own address.
+  host of `joinUrl` points to this computer does the presenter view warn. These hosts are
+  `localhost`, `127.0.0.1` and `[::1]`, compared with the `hostname` of a `URL` object, which
+  keeps the brackets. The page takes the host from `joinUrl`, not from its own address. The
+  warning: "Phones cannot use this QR code, because its address points to this computer. Open
+  the app using this computer's network address and open a new room there. This room's presenter
+  controls do not move to the new address. Setting PUBLIC_URL needs a server restart, which
+  deletes all rooms."
+- The presenter key stays tied to the address (origin) where the room was opened, because
+  `localStorage` is separate for each one. Returning to that address in the same browser brings
+  the controls back, while the room and the stored key still exist.
 - **Mark as answered** (`markQuestionAnswered`) on each open question, also in a closed room.
   It opens a confirmation inside that question: "Mark as answered? This cannot be undone. Its
   votes and reactions will be frozen." Confirm or Cancel.
@@ -155,7 +162,8 @@ also when the question form disappears, to the closed notice. Both can take focu
   has no room to load: its button is enabled at once.
 - If a `getRoom` made for an action fails too, the page shows the error and a "Reload room"
   button (`reload-room-button`). The waiting buttons stay disabled until that reload succeeds, or
-  a socket message arrives after the failure.
+  a socket message arrives after the failure. The button is outside the error element and does
+  not depend on it: after Dismiss it stays visible until one of those happens.
 - A successful `getRoom` ends the wait, whether or not its answer is shown. While the socket is
   live, the page drops a `getRoom` answer if a socket message arrived after it sent that
   request, so an older answer never replaces a newer message. Without a live socket (also before
