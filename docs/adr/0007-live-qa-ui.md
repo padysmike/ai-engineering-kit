@@ -6,8 +6,8 @@
 ## Context
 Several tickets build one small UI. Without a plan, each would invent its own routes, states and
 test ids. This plan follows `docs/product.md`, the spec (`ticket-0-qa-spec`, files 01–13), the
-API contract (`api/openapi.yaml` and ADR 0006, as of PR #29 at `506c8da`, with reactions as `PUT`
-and `DELETE`, decided after that commit), `docs/ui.md` (plain HTML, CSS and JavaScript modules, no
+API contract (`api/openapi.yaml` and ADR 0006, as of PR #29 at `63277d2`, plus the `PUBLIC_URL`
+setting, decided but not in that commit), `docs/ui.md` (plain HTML, CSS and JavaScript modules, no
 build step) and a UX review checklist. People use it on a phone during a talk, and the
 presenter's page is on a projector.
 
@@ -56,15 +56,14 @@ and a network failure show their message in the error element, and the button wo
 ### Room, both roles
 A header that stays at the top shows the room code. Below it are the notices and the questions
 **in the order the server sends them**; the page never sorts. Operations: `getRoom`,
-`watchRoom`, `upvoteQuestion`, `takeBackVote` and the two reaction operations: `PUT` and
-`DELETE` on `…/questions/{id}/reactions/{emoji}`, called `addReaction` and `removeReaction`
-here. If the contract names them differently, `api.js` and this plan follow the contract.
+`watchRoom`, `upvoteQuestion`, `takeBackVote`, `reactToQuestion` (`PUT`) and `removeReaction`
+(`DELETE`). The last two use `…/questions/{id}/reactions/{emoji}`.
 
 Each question shows, in this order: its text (as text, keeping line breaks), the "Answered"
 label if it applies, the vote button with its count, and five reaction buttons in the contract's
 order with their counts, also when 0. The vote button calls `takeBackVote` when `voted` is true
 and `upvoteQuestion` otherwise. In the same way, a reaction button calls `removeReaction` when
-that emoji's `reacted` is true and `addReaction` otherwise. `api.js` URL-encodes the emoji.
+that emoji's `reacted` is true and `reactToQuestion` otherwise. `api.js` URL-encodes the emoji.
 
 | State | What the person sees |
 |---|---|
@@ -97,10 +96,12 @@ The participant view without the question form; the presenter can still vote and
 - A QR panel with the image (`getRoomQrCode`) and the room code. It is open at first.
   A button in the header hides or shows it, so it is reachable however long the list is. If the
   image fails to load, the panel says so and still shows the code.
-- A warning when the page's host is `localhost`, `127.0.0.1` or `[::1]`: "Phones may not be able
-  to join from this address. If they cannot, open this page with this computer's network address."
-  The server builds the QR address from its `PUBLIC_URL` setting, or without one from the scheme
-  and host of the request. The page cannot tell which, hence the "if".
+- The server builds the QR address from its optional `PUBLIC_URL` setting. Without it, the
+  server uses the scheme and host of the request, so a page opened on `localhost` gives a QR code
+  that phones cannot use. On `localhost`, `127.0.0.1` or `[::1]` the page therefore warns:
+  "Unless the server's PUBLIC_URL is set, phones cannot join with this QR code. Set it, or open
+  this page with this computer's network address." The contract does not tell the page whether
+  the setting is set, so the condition is part of the text.
 - **Mark as answered** (`markQuestionAnswered`) on each open question, also in a closed room.
   It opens a confirmation inside that question: "Mark as answered? This cannot be undone. Its
   votes and reactions will be frozen." Confirm or Cancel.
@@ -113,14 +114,17 @@ focuses Cancel, and cancelling returns focus to the button that opened it. A liv
 it open, unless its action has already happened.
 
 ### Actions, errors and refusals
-- A button is disabled while its request runs, also if an update redraws it. If disabling it
-  moved the focus away, the focus returns when it is enabled again.
+- A button is disabled while its request runs, also if an update redraws it (longer for some,
+  see below). If disabling it moved the focus away, the focus returns when it is enabled again.
 - There is no optimistic update, and the page shows only the last room it received. While the
   socket is live, it draws nothing from an action's answer. The next socket message shows the
   change, as ADR 0006 requires.
-- The message may come a moment after the HTTP answer, so an enabled button can briefly show
-  the old state. A second tap then sends the same `PUT` or `DELETE` again, which changes
-  nothing, so it cannot undo the first.
+- The socket message may come after the HTTP answer. Until then the shown state is stale, and
+  the page chooses a button's call from that state: a second tap meant to undo would only repeat
+  the first call. So a vote, reaction, mark or close button stays disabled until the shown room
+  has the result of the request. That message may also arrive before the HTTP answer. If it has
+  not arrived 2 seconds after a successful answer, the page calls `getRoom`, shows that room and
+  enables the button. A failed request enables it at once.
 - Without a live socket (also before the live updates ticket), the page calls `getRoom` after
   the action and ignores an answer older than the latest one it asked for.
 - The page does not repeat a failed request by itself. The person can tap again safely for
@@ -146,7 +150,7 @@ it open, unless its action has already happened.
 ### Live updates
 - After the first `getRoom`, the page opens `watchRoom` and sends its browser id. Each message
   is the whole room and replaces the shown data. The server merges changes that come close
-  together, with at most one message per 250 ms.
+  together, sending a connection at most one message about every 250 ms.
 - When the connection ends, the page shows "Reconnecting…" (a `role="status"` element) and calls
   `getRoom`. A 404 shows Not found, which also covers a restart and an expired room. Otherwise
   it connects again, and keeps trying after 1, 2 and 4 seconds, then every 5. The status goes
