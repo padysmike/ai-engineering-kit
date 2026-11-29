@@ -45,7 +45,8 @@ func (r checkRun) argv() []string {
 	if r.command != nil {
 		return r.command
 	}
-	return []string{"make", "-s", r.target}
+	// Without -f, make prefers a GNUmakefile or makefile, which a branch could add.
+	return []string{"make", "-s", r.target, "-f", trustedMakefile}
 }
 
 type sandboxFlags struct {
@@ -104,7 +105,7 @@ func (s sandbox) command(ctx context.Context, run checkRun) *exec.Cmd {
 		argv := run.argv()
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 		cmd.Dir = run.dir
-		cmd.Env = cleanEnv("REQUIRE_LINT=1", "GATE_BASE_SHA="+run.baseSHA, "GATE_DIFF_FILE="+run.diffFile)
+		cmd.Env = cleanEnv("REQUIRE_LINT=1", "REQUIRE_BROWSER=1", "GATE_BASE_SHA="+run.baseSHA, "GATE_DIFF_FILE="+run.diffFile)
 		return cmd
 	}
 	return exec.CommandContext(ctx, "docker", s.dockerArgs(run)...)
@@ -133,6 +134,7 @@ func (s sandbox) dockerArgs(run checkRun) []string {
 		"-e", "GOPROXY=off",
 		"-e", "GOTOOLCHAIN=local",
 		"-e", "REQUIRE_LINT=1",
+		"-e", "REQUIRE_BROWSER=1",
 		"-e", "GATE_BASE_SHA=" + run.baseSHA,
 		"-e", "GATE_DIFF_FILE=" + containerDiff,
 		s.image,

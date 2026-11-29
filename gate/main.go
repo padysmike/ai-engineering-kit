@@ -16,7 +16,7 @@ import (
 
 const (
 	defaultTargets   = "fmt-check,vet,lint,test,bdd,coverage,diff-coverage,validate-skills"
-	defaultProtected = "Makefile,scripts/,gate/,skills/,.claude/,.github/,.golangci.yml,AGENTS.md,CLAUDE.md"
+	defaultProtected = "Makefile,GNUmakefile,makefile,scripts/,gate/,skills/,api/,.claude/,.github/,.golangci.yml,AGENTS.md,CLAUDE.md"
 	checkTimeout     = 10 * time.Minute
 	detailLines      = 6
 	trustedMakefile  = "Makefile"
@@ -40,17 +40,20 @@ type options struct {
 	allowProtected   bool
 	merge            bool
 	label            string
+	baseLabel        string
 	prNumber         int
 	approvals        *approvalStore
 	notify           io.Writer
 	sandbox          sandbox
+	disabled         []string
 }
 
 type result struct {
-	name     string
-	ok       bool
-	detail   []string
-	approval *approvalNeed
+	name         string
+	ok           bool
+	detail       []string
+	approval     *approvalNeed
+	skippedCheck string
 }
 
 type outcome struct {
@@ -66,6 +69,13 @@ func (o options) name() string {
 	return o.branch
 }
 
+func (o options) baseName() string {
+	if o.baseLabel != "" {
+		return o.baseLabel
+	}
+	return o.base
+}
+
 type change struct {
 	status string
 	paths  []string
@@ -77,6 +87,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "pr" {
 		os.Exit(runPR(os.Args[2:], os.Stdout))
+	}
+	if len(os.Args) > 1 && isToggleCommand(os.Args[1]) {
+		os.Exit(runToggles(os.Args[1], os.Args[2:], os.Stdout))
 	}
 	if len(os.Args) > 1 && isApprovalCommand(os.Args[1]) {
 		os.Exit(runApprovals(os.Args[1], os.Args[2:], os.Stdout))
@@ -94,12 +107,17 @@ func run(args []string, out io.Writer) int {
 }
 
 func execute(o options, out io.Writer) int {
+	code, _ := executeNamingSkipped(o, out)
+	return code
+}
+
+func executeNamingSkipped(o options, out io.Writer) (int, []string) {
 	oc, err := evaluate(o)
 	if err != nil {
 		say(out, "gate: %v\n", err)
-		return exitError
+		return exitError, nil
 	}
-	return report(out, o, oc)
+	return report(out, o, oc), skippedIn(oc.results)
 }
 
 func isApprovalCommand(name string) bool {
@@ -153,6 +171,10 @@ func parseOptions(args []string, out io.Writer) (options, error) {
 }
 
 func evaluate(o options) (outcome, error) {
+	o, err := o.withDisabledChecks()
+	if err != nil {
+		return outcome{}, err
+	}
 	baseSHA, err := revParse(o.repo, o.base)
 	if err != nil {
 		return outcome{}, err
@@ -168,13 +190,22 @@ func evaluate(o options) (outcome, error) {
 	}
 	changes := parseDiff(raw)
 
-	results := []result{checkProtected(changes, o), checkImmutable(changes, o), checkTestMain(o, baseSHA, branchSHA)}
-	results = append(results, runTargets(o, baseSHA, branchSHA)...)
+	results := branchResults(o, changes, baseSHA, branchSHA)
 	oc := requestApproval(o, outcome{results: results, sha: branchSHA})
 	if o.merge && allOK(oc.results) {
 		oc.results = append(oc.results, doMerge(o, branchSHA))
 	}
 	return oc, nil
+}
+
+// A branch that lacks tests of the base fails before the slow checks, and first
+// in the list, so that the GitHub status says why.
+func branchResults(o options, changes []change, baseSHA, branchSHA string) []result {
+	rules := []result{checkProtected(changes, o), checkImmutable(changes, o), checkTestMain(o, baseSHA, branchSHA)}
+	if behind, found := behindBase(o, baseSHA, branchSHA); found {
+		return append([]result{behind}, rules...)
+	}
+	return append(rules, runTargets(o, baseSHA, branchSHA)...)
 }
 
 func report(out io.Writer, o options, oc outcome) int {
@@ -197,6 +228,10 @@ func report(out io.Writer, o options, oc outcome) int {
 }
 
 func printResult(out io.Writer, p painter, r result) {
+	if r.skippedCheck != "" {
+		say(out, "%s%s%s\n", skippedLinePrefix, r.name, skippedReason)
+		return
+	}
 	if r.ok {
 		say(out, "  %s %s\n", p.green("[ok]  "), r.name)
 		return
@@ -281,10 +316,19 @@ func runTargets(o options, baseSHA, branchSHA string) []result {
 	}
 	var results []result
 	for _, target := range o.targets {
-		run.target = target
-		results = append(results, runTarget(o.sandbox, run))
+		results = append(results, o.runUnlessDisabled(run, target, target))
 	}
 	return append(results, approvedAlone(o, run, branchSHA)...)
+}
+
+func (o options) runUnlessDisabled(run checkRun, target, label string) result {
+	if o.isDisabled(target) {
+		return skippedResult(target, label)
+	}
+	run.target = target
+	res := runTarget(o.sandbox, run)
+	res.name = label
+	return res
 }
 
 func trustedWorktree(repo, baseSHA, branchSHA string) (string, func(), error) {
