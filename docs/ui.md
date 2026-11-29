@@ -29,7 +29,7 @@ Browser tests live in `app/<feature>_ui_test.go`, named `TestUI_<Screen>_<Condit
 |---|---|
 | `ui := startUI(t)` | starts the app behind the contract check and a headless browser; stops both at the end of the test |
 | `ui.visitor()` | a new tab on a new device: its own storage. Call it twice for a host and an attendee |
-| `page.open(path)` | navigates, for example `page.open("/#/rooms/ABC123")` |
+| `page.open(path)` | navigates, for example `page.open("/#/items/42")` |
 | `page.click(id)`, `page.fill(id, text)` | act on the element with that `data-testid` once it is visible |
 | `page.text(id)`, `page.texts(id)` | the text of one element, or of every element with the id |
 | `page.waitForText(id, want)` | waits until a request or a live update has shown `want` |

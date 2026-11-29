@@ -16,7 +16,7 @@ Once, after the spec and the contract (`define-contract`), before the first impl
 1. Read `docs/product.md`, every feature file on the spec branch, `api/openapi.yaml` and `docs/ui.md`.
 2. List the screens. For each one write who sees it, what it shows, and which actions it offers, each with the `operationId` it calls.
 3. For each screen write its states: loading, empty, and each refusal the contract lists, with the message the person sees.
-4. Write the flows between the screens: the URL of each screen (for example `#/rooms/ABC123`), and what a device remembers between visits and where.
+4. Write the flows between the screens: the URL of each screen (for example `#/items/42`), and what a device remembers between visits and where.
 5. Name the `data-testid` of every element a test will read or click. These names are the vocabulary of the UI tests and the browser steps, so keep them stable.
 6. Map each feature file to the screens it touches.
 7. Record it with `record-decision` as the UI ADR. Do not build anything yet. A human accepts the ADR before the first ticket starts.
