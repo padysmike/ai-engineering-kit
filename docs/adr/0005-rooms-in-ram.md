@@ -25,8 +25,14 @@ still works on day 29, it is gone at day 30, and activity does not extend it. A 
   yet. The server also removes expired rooms from memory regularly, so their data is deleted even
   if nobody asks for them again. The first ticket that implements expiry sets the interval, and
   says how an open WebSocket connection to an expired room ends.
+- A server holds at most 100 open rooms, and a room at most 500 questions. Opening a room or
+  posting a question over a cap is refused with a clear message, and nothing already stored
+  changes. A closed room counts until it expires. An expired room no longer counts, whether or
+  not it has been removed yet. Checking a cap and adding to what it counts happen as one
+  operation. The reason: opening a room needs no account, all data is in memory, and a server
+  that runs out of memory crashes, which would wipe every room, including one in use.
 - The current time comes from a clock passed into the server. Production passes `time.Now`; tests
-  pass a clock they can move. Room code never reads the time directly. `newServer()` keeps
+  pass a clock they can move. Code that handles rooms never reads the time directly. `newServer()` keeps
   working without arguments, because approved tests call it.
 - No storage interface yet. `docs/architecture.md` adds a port when a second adapter appears.
 
@@ -36,8 +42,11 @@ still works on day 29, it is gone at day 30, and activity does not extend it. A 
 - Every restart, deployment or crash ends all rooms, including one in use during a talk. Deploy
   between talks.
 - Only one server instance can run, because another one would not see its rooms.
-- Memory grows with the number of rooms for up to 30 days. The product doc's sizes are not
-  enforced limits, and this decision sets no cap on rooms or posts.
+- The caps stop rooms and questions from growing without end. They are not a limit on total
+  memory: votes and reactions are not capped, and a script can make up new anonymous browser ids.
+  Request sizes and open connections are not limited by this decision either.
+- Anyone can use up the caps. A script that opens 100 rooms stops presenters from opening more
+  until those rooms expire or the server restarts, and one that posts 500 questions fills a room.
 - The expiry tests move the clock and never sleep. They check what a client can observe: removal
   from memory needs its own Go test.
 
@@ -64,7 +73,8 @@ product doc:
 - **Atomicity.** Rules guarded in memory move to constraints and transactions: unique room codes,
   one vote per person and question, one reaction per person, question and emoji, no new questions
   in a closed room, and no change to the votes and reactions of an answered question or a closed
-  room.
+  room. The caps of 100 open rooms and 500 questions per room must also hold when requests
+  arrive at the same time.
 - **Expiry.** The injected clock stays. Lookups filter on the opening time, and a regular delete
   removes expired rooms and everything in them.
 - **Privacy.** Presenter keys and anonymous browser ids would be on disk. Backups and logs must
