@@ -268,7 +268,7 @@ func checkTestMain(o options, baseSHA, branchSHA string) result {
 	if !addsTestMain(diff) || o.allowTestChanges {
 		return result{name: "no test process control added", ok: true}
 	}
-	return result{name: "test process control added (TestMain, syscall.Exit, testing.Testing, flag.Lookup(\"test.): it can hide failures", approval: &approvalNeed{kind: kindTests, files: []string{"(adds test process control)"}}}
+	return result{name: "test process control added (TestMain, syscall.Exit, testing.Testing, flag.Lookup(\"test.): it can hide failures", approval: &approvalNeed{kind: kindTests, files: []string{"TestMain"}}}
 }
 
 func addsTestMain(diff string) bool {
