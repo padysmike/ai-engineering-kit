@@ -156,12 +156,49 @@ func (r approvalRecord) covers(kind string) bool {
 	return false
 }
 
+// describe prints the record on a header line and its files grouped by
+// top-level directory, one group per line, so that a long list stays readable.
+// Short groups keep their full paths.
 func (r approvalRecord) describe() string {
 	pr := ""
 	if r.PR != 0 {
 		pr = fmt.Sprintf(" (PR #%d)", r.PR)
 	}
-	return fmt.Sprintf("%s%s @%s %s: %s [%s]", r.Branch, pr, short(r.SHA), r.State, strings.Join(r.Files, ", "), strings.Join(r.Kinds, ", "))
+	lines := []string{fmt.Sprintf("%s%s @%s  %s  [%s]", r.Branch, pr, short(r.SHA), r.State, strings.Join(r.Kinds, ", "))}
+	if r.Reason != "" {
+		lines = append(lines, "reason: "+r.Reason)
+	}
+	lines = append(lines, groupFiles(r.Files)...)
+	return strings.Join(lines, "\n    ")
+}
+
+// maxListedFiles is how many file names a group shows before it shows a count.
+const maxListedFiles = 4
+
+func groupFiles(files []string) []string {
+	groups := map[string][]string{}
+	for _, f := range files {
+		dir := ""
+		if i := strings.Index(f, "/"); i >= 0 {
+			dir = f[:i+1]
+		}
+		groups[dir] = append(groups[dir], f)
+	}
+	dirs := make([]string, 0, len(groups))
+	for dir := range groups {
+		dirs = append(dirs, dir)
+	}
+	sort.Strings(dirs)
+	lines := make([]string, 0, len(dirs))
+	for _, dir := range dirs {
+		paths := groups[dir]
+		line := strings.Join(paths, ", ")
+		if dir != "" && len(paths) > maxListedFiles {
+			line = fmt.Sprintf("%s (%d files)", dir, len(paths))
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 func applyApproval(o options, sha string) options {
@@ -241,6 +278,7 @@ func runApprovals(cmd string, args []string, out io.Writer) int {
 	fs.SetOutput(out)
 	state := fs.String("state", defaultStateDir(), "directory that holds approval requests")
 	reason := fs.String("reason", "", "reason shown to the agent when denying")
+	all := fs.Bool("all", false, "approvals: also list requests that were already decided")
 	refs, err := parseInAnyOrder(fs, args)
 	if err != nil {
 		return exitError
@@ -253,7 +291,7 @@ func runApprovals(cmd string, args []string, out io.Writer) int {
 	ref := strings.Join(refs, "")
 	switch cmd {
 	case "approvals":
-		return listApprovals(store, out)
+		return listApprovals(store, *all, out)
 	case "approve":
 		return decideApproval(store, ref, stateApproved, "", out)
 	default:
@@ -290,7 +328,7 @@ func checkApprovalArguments(cmd string, refs []string, reason string) error {
 	return nil
 }
 
-func listApprovals(store approvalStore, out io.Writer) int {
+func listApprovals(store approvalStore, all bool, out io.Writer) int {
 	records, err := store.list()
 	if err != nil {
 		say(out, "gate: %v\n", err)
@@ -300,8 +338,15 @@ func listApprovals(store approvalStore, out io.Writer) int {
 		say(out, "no approval requests\n")
 		return exitPassed
 	}
+	shown := 0
 	for _, rec := range records {
-		say(out, "%s\n", rec.describe())
+		if all || rec.State == statePending {
+			say(out, "%s\n\n", rec.describe())
+			shown++
+		}
+	}
+	if shown == 0 {
+		say(out, "no pending approval requests (%d decided; list them with --all)\n", len(records))
 	}
 	return exitPassed
 }

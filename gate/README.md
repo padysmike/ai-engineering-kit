@@ -108,7 +108,7 @@ A human on the host can turn single checks off, for example to relax the gate fo
 ## Human approval
 Changes to approved tests, scenarios and protected paths need a human. With `--state DIR` the gate does not just block: it stores a request tied to the pull request and head commit, posts the status `pending`, and returns `NEEDS APPROVAL` (exit code 3) without waiting.
 
-    bin/gate approvals
+    bin/gate approvals            # pending requests; --all also shows decided ones
     bin/gate approve <branch or PR number>
     bin/gate deny <branch or PR number> --reason "..."
 
