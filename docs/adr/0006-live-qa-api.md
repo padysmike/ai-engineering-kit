@@ -45,9 +45,13 @@ presenter a secret key, and pushes changes over WebSockets.
   which can also be the approved test decoder. The contract does not depend on it.
 - **Join URL host:** the optional environment variable `PUBLIC_URL` is the base of the join URL:
   scheme, host and, if needed, port, without a path, for example `https://qa.example.com`. A
-  trailing slash is ignored. Without it, the server uses the scheme and host of the `getRoomQrCode`
-  request. The route of the room in the UI follows the base. The ticket that adds the QR code
-  adds the variable to `.env.example`.
+  trailing slash is ignored. Without it, the server falls back to the scheme and host of the
+  request. The route of the room in the UI follows the base. The server builds this address in one
+  place, for the QR code and for the `joinUrl` field of `openRoom` and of the room (`getRoom` and
+  the WebSocket messages), so the page can show where the QR code leads. The first ticket that
+  implements `joinUrl` adds the variable to `.env.example`.
+- **A deployment behind a proxy that ends TLS must set `PUBLIC_URL`**, and so must one behind a
+  proxy that changes the host.
 - **Warning for presenters:** without `PUBLIC_URL`, a page opened on `localhost` gives a QR code
   that phones cannot use. Set `PUBLIC_URL`, or open the page at an address that phones can reach.
 - The ticket that first uses a library adds it to `go.mod`.
@@ -70,8 +74,9 @@ presenter a secret key, and pushes changes over WebSockets.
   With 80 ASCII letters a question, a message is 0.19 MB: 38 MB a second sustained. The limit of
   4 messages a second bounds bursts of changes, but does not make a message smaller. A venue
   network may well not carry the worst case within 1 second; nothing here is load-tested.
-- **Accepted risk for the MVP:** at the cap of 500 questions with changes all the time, the
-  traffic above remains, and updates may then take longer than 1 second. See Later.
+- **Risk accepted by michal for the MVP:** at the cap of 500 questions with changes all the
+  time, the message size and traffic above remain, and updates may then take longer than 1 second.
+  See Later.
 - A person who clears the browser's storage or uses a second browser can vote again. Without
   accounts this is accepted.
 - Whoever learns a browser id can change that browser's votes and reactions. The server must not
@@ -88,8 +93,6 @@ presenter a secret key, and pushes changes over WebSockets.
   Go test client must raise the limit with `SetReadLimit`. The server keeps the default for what
   it reads.
 - `websocket.Accept` refuses an upgrade from another origin by default. Keep that default.
-- Behind a proxy that ends TLS or changes the host, `PUBLIC_URL` must be set, or the join URL is
-  wrong.
 
 ## Later
 - **Send only the changes** if a real room hits this limit.

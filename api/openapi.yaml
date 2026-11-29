@@ -75,12 +75,9 @@ paths:
       operationId: getRoomQrCode
       summary: Show the room's QR code.
       description: >
-        A PNG image of a QR code that holds the join URL of this room: the
-        absolute address of the room in the UI (the route is in the UI ADR),
-        with the room code in upper case. The URL never holds the presenter key
-        or a browser id. ADR 0006 says how the server chooses its scheme and
-        host. No key or browser id is needed to request the image, so an image
-        element can load it.
+        A PNG image of a QR code that holds the join URL of this room, the same
+        address as joinUrl (see JoinUrl). No key or browser id is needed to
+        request the image, so an image element can load it.
       responses:
         "200":
           description: The QR code image.
@@ -439,27 +436,43 @@ components:
         Letters and digits. The server answers it in upper case and accepts it
         in either case.
       example: K7M2QX
+    JoinUrl:
+      type: string
+      format: uri
+      pattern: "^https?://"
+      description: >
+        The absolute address of the room in the UI (the route is in the UI ADR),
+        with the room code in upper case. It never holds the presenter key or a
+        browser id. It starts with the configured public address (PUBLIC_URL,
+        see ADR 0006), otherwise with the scheme and host of the request, which
+        for watchRoom is the upgrade request.
+      example: https://qa.example.com/#/rooms/K7M2QX
     OpenedRoom:
       type: object
       additionalProperties: false
-      required: [code, presenterKey]
+      required: [code, presenterKey, joinUrl]
       properties:
         code:
           $ref: "#/components/schemas/RoomCode"
+        joinUrl:
+          $ref: "#/components/schemas/JoinUrl"
         presenterKey:
           type: string
           minLength: 1
           description: The secret that allows marking questions and closing the room.
       example:
         code: K7M2QX
+        joinUrl: https://qa.example.com/#/rooms/K7M2QX
         presenterKey: q3Zf0m9sXk2LwB7dRtYc1A
     Room:
       type: object
       additionalProperties: false
-      required: [code, closed, questions]
+      required: [code, joinUrl, closed, questions]
       properties:
         code:
           $ref: "#/components/schemas/RoomCode"
+        joinUrl:
+          $ref: "#/components/schemas/JoinUrl"
         closed:
           type: boolean
         questions:
@@ -472,6 +485,7 @@ components:
             $ref: "#/components/schemas/Question"
       example:
         code: K7M2QX
+        joinUrl: https://qa.example.com/#/rooms/K7M2QX
         closed: false
         questions: []
     NewQuestion:
