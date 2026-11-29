@@ -62,8 +62,9 @@ product doc:
   one owning type this stays in one area, but its operations gain a context and errors that the
   callers must handle.
 - **Atomicity.** Rules guarded in memory move to constraints and transactions: unique room codes,
-  one vote per person and question, one reaction per person, question and emoji, and no change to
-  a closed room or an answered question.
+  one vote per person and question, one reaction per person, question and emoji, no new questions
+  in a closed room, and no change to the votes and reactions of an answered question or a closed
+  room.
 - **Expiry.** The injected clock stays. Lookups filter on the opening time, and a regular delete
   removes expired rooms and everything in them.
 - **Privacy.** Presenter keys and anonymous browser ids would be on disk. Backups and logs must
