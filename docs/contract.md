@@ -16,7 +16,7 @@ The check fails the test when:
 - a response has a status that the operation does not list, or a body that breaks the schema;
 - the server answers with JSON on a path and method that the contract does not have.
 
-It does not check tokens (the server's own tests do) or the body of an event stream (test the events in Go). Static files, the HTML, CSS and JavaScript of the UI, are not part of the contract.
+It does not check tokens (the server's own tests do) or the messages on a WebSocket: of that operation it checks only the upgrade (test the messages in Go against their schemas). Static files, the HTML, CSS and JavaScript of the UI, are not part of the contract.
 
 Approved scenarios that call `newServer()` directly are not checked; write new tests with the helpers above.
 
@@ -27,6 +27,6 @@ Approved scenarios that call `newServer()` directly are not checked; write new t
 - **One error format** for every refusal, chosen in the contract ADR. The default is `application/json` with `{"message": "Item not found"}`, a sentence the UI can show as it is.
 - **Schemas** live under `components/schemas` and use the product's words. Response objects set `additionalProperties: false` and list `required` fields, so a field that the server adds without the contract fails the tests. Add an `example` to each schema; it helps whoever builds the UI.
 - **Identity.** Tokens travel in `Authorization: Bearer <token>`, declared as a `bearerAuth` security scheme and set per operation. Never put a token in a URL.
-- **Live updates**, if the product has them, are one `GET` operation answering `text/event-stream`. List each event name and its data schema in the operation's `description`, with the schemas under `components/schemas`.
+- **Live updates** arrive over a WebSocket, as `docs/adr/0006-live-qa-api.md` decides. The upgrade is one `GET` operation that lists status `101` and each refusal of the upgrade. Describe in the operation's `description` which messages each side sends and when, with their schemas under `components/schemas`. Actions stay HTTP operations, never WebSocket messages.
 - **No versions.** The UI is embedded in the same binary as the server, so they always ship together. A breaking change is allowed, in its own pull request, approved by a human (see the `define-contract` skill).
 - **Only what the scenarios need.** No operation, field or status "for later".
