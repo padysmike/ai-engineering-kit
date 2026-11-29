@@ -108,8 +108,10 @@ A human on the host can turn single checks off, for example to relax the gate fo
 ## Human approval
 Changes to approved tests, scenarios and protected paths need a human. With `--state DIR` the gate does not just block: it stores a request tied to the pull request and head commit, posts the status `pending`, and returns `NEEDS APPROVAL` (exit code 3) without waiting.
 
-    bin/gate approvals            # pending requests; --all also shows decided ones
-    bin/gate approve <branch or PR number>
-    bin/gate deny <branch or PR number> --reason "..."
+    bin/gate approvals            # pending requests first, with files; --all also shows decided ones
+    bin/gate approve <branch or PR>@<commit>
+    bin/gate deny <branch or PR>@<commit> --reason "..."
+
+The `@<commit>` pin (a prefix is enough) makes sure you decide the commit you reviewed; the gate refuses if the branch has moved. Without it, on a terminal, the gate shows the request and asks first. A new commit supersedes the branch's older pending request.
 
 Only these commands, run on the host, decide. See `docs/workflow.md`.

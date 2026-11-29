@@ -92,7 +92,7 @@ func main() {
 		os.Exit(runToggles(os.Args[1], os.Args[2:], os.Stdout))
 	}
 	if len(os.Args) > 1 && isApprovalCommand(os.Args[1]) {
-		os.Exit(runApprovals(os.Args[1], os.Args[2:], os.Stdout))
+		os.Exit(runApprovalsAsking(os.Args[1], os.Args[2:], os.Stdout, terminalConfirm(os.Stdout)))
 	}
 	os.Exit(run(os.Args[1:], os.Stdout))
 }
@@ -268,7 +268,7 @@ func checkTestMain(o options, baseSHA, branchSHA string) result {
 	if !addsTestMain(diff) || o.allowTestChanges {
 		return result{name: "no test process control added", ok: true}
 	}
-	return result{name: "test process control added (TestMain, syscall.Exit, testing.Testing, flag.Lookup(\"test.): it can hide failures", approval: &approvalNeed{kind: kindTests, files: []string{"TestMain"}}}
+	return result{name: "test process control added (TestMain, syscall.Exit, testing.Testing, flag.Lookup(\"test.): it can hide failures", approval: &approvalNeed{kind: kindTests, files: []string{"(adds test process control)"}}}
 }
 
 func addsTestMain(diff string) bool {
@@ -538,8 +538,11 @@ func newPainter(w io.Writer) painter {
 	return painter{on: err == nil && st.Mode()&os.ModeCharDevice != 0}
 }
 
-func (p painter) green(s string) string { return p.wrap("32", s) }
-func (p painter) red(s string) string   { return p.wrap("1;31", s) }
+func (p painter) green(s string) string  { return p.wrap("32", s) }
+func (p painter) red(s string) string    { return p.wrap("1;31", s) }
+func (p painter) yellow(s string) string { return p.wrap("1;33", s) }
+func (p painter) dim(s string) string    { return p.wrap("2", s) }
+func (p painter) bold(s string) string   { return p.wrap("1", s) }
 
 func (p painter) wrap(code, s string) string {
 	if !p.on {

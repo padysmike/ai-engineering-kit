@@ -12,13 +12,15 @@ Approved scenarios (`scenarios/`) and existing tests (`*_test.go`) are the agent
 2. The gate finds an approvable change and every other check is green. It posts the status `gate` as `pending` on the pull request, stores a request on the host, prints `approval requested: ...` in the service terminal, and returns `NEEDS APPROVAL` at once. Other jobs keep running.
 3. You decide in another terminal:
 
-        bin/gate approvals                 # list requests with files and kinds
-        bin/gate approve ticket-7          # by branch, or by pull request number: bin/gate approve 7
-        bin/gate deny ticket-7 --reason "keep the old wording"
+        bin/gate approvals                 # what waits for you, with files; --all also shows what was decided
+        bin/gate approve 7@a1b2c3d4        # pull request (or branch) pinned to the commit you reviewed
+        bin/gate deny 7@a1b2c3d4 --reason "keep the old wording"
+
+   Pin the commit you reviewed: `gate approvals` prints the exact command for each request. If the branch moved since, the gate refuses and says at which commit it is now. Without a pin (`bin/gate approve 7`) the gate shows the request and its commit and asks before deciding.
 
 4. The next `gate_merge` finds the decision. After approval it runs all checks again and merges. After denial it returns `BLOCKED` with your reason.
 
-The approval belongs to the pull request **and to its head commit**. A new push to the PR is a new request, so nothing can be added after approval.
+The approval belongs to the pull request **and to its head commit**. A new push to the PR is a new request, so nothing can be added after approval. The older pending request of that branch is marked `superseded`, so only the latest commit waits for you. Each decision records when it was made and by which host user.
 
 If other checks fail too, no request is created. The agent has to fix those first.
 

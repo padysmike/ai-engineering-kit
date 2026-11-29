@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -18,9 +19,10 @@ const (
 	kindTests     = "tests"
 	kindProtected = "protected"
 
-	statePending  = "pending"
-	stateApproved = "approved"
-	stateDenied   = "denied"
+	statePending    = "pending"
+	stateApproved   = "approved"
+	stateDenied     = "denied"
+	stateSuperseded = "superseded"
 
 	stateDirEnv     = "GATE_STATE_DIR"
 	stateDirName    = ".gate"
@@ -43,6 +45,8 @@ type approvalRecord struct {
 	State       string    `json:"state"`
 	Reason      string    `json:"reason,omitempty"`
 	RequestedAt time.Time `json:"requestedAt"`
+	DecidedAt   time.Time `json:"decidedAt,omitempty"`
+	DecidedBy   string    `json:"decidedBy,omitempty"`
 }
 
 type approvalStore struct {
@@ -86,7 +90,12 @@ func (s approvalStore) save(rec approvalRecord) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, raw, 0o600)
+	// A rename is atomic, so a gate run never reads a half-written decision.
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 func (s approvalStore) list() ([]approvalRecord, error) {
@@ -99,6 +108,9 @@ func (s approvalStore) list() ([]approvalRecord, error) {
 	}
 	var records []approvalRecord
 	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
 		raw, err := os.ReadFile(filepath.Join(s.dir, approvalsFolder, entry.Name()))
 		if err != nil {
 			continue
@@ -112,20 +124,27 @@ func (s approvalStore) list() ([]approvalRecord, error) {
 	return records, nil
 }
 
+// pendingFor finds the pending request that ref names. A ref is a branch or a
+// pull request number, optionally pinned to a commit: "ticket-7@abc1234" or
+// "7@abc1234". A pinned ref refuses to decide a request at another commit, so a
+// push between your review and your decision cannot slip in unseen.
 func (s approvalStore) pendingFor(ref string) (approvalRecord, error) {
 	records, err := s.list()
 	if err != nil {
 		return approvalRecord{}, err
 	}
+	name, commit, _ := strings.Cut(ref, "@")
 	var match *approvalRecord
 	for i := range records {
-		rec := records[i]
-		if rec.State == statePending && refersTo(rec, ref) {
+		if records[i].State == statePending && refersTo(records[i], name) {
 			match = &records[i]
 		}
 	}
 	if match == nil {
-		return approvalRecord{}, fmt.Errorf("no pending approval for %q", ref)
+		return approvalRecord{}, fmt.Errorf("no pending approval for %q", name)
+	}
+	if commit != "" && !strings.HasPrefix(match.SHA, commit) {
+		return approvalRecord{}, fmt.Errorf("%s is now pending at %s, not %s: the branch changed, review it again", name, short(match.SHA), commit)
 	}
 	return *match, nil
 }
@@ -137,14 +156,42 @@ func refersTo(rec approvalRecord, ref string) bool {
 	return rec.Branch == ref
 }
 
+// supersede closes the older pending requests of a branch, so that only the
+// request for its latest commit waits for a decision.
+func (s approvalStore) supersede(branch, sha string) error {
+	records, err := s.list()
+	if err != nil {
+		return err
+	}
+	for _, rec := range records {
+		if rec.Branch != branch || rec.SHA == sha || rec.State != statePending {
+			continue
+		}
+		rec.State, rec.DecidedAt = stateSuperseded, time.Now().UTC()
+		if err := s.save(rec); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func newApprovalRecord(o options, sha string, needs []approvalNeed) approvalRecord {
 	rec := approvalRecord{Branch: o.name(), SHA: sha, PR: o.prNumber, State: statePending, RequestedAt: time.Now().UTC()}
 	for _, n := range needs {
 		rec.Kinds = append(rec.Kinds, n.kind)
 		rec.Files = append(rec.Files, n.files...)
 	}
-	rec.Files = unique(rec.Files)
+	rec.Kinds, rec.Files = unique(rec.Kinds), unique(rec.Files)
 	return rec
+}
+
+func (r approvalRecord) coversAll(needs []approvalNeed) bool {
+	for _, n := range needs {
+		if !r.covers(n.kind) {
+			return false
+		}
+	}
+	return true
 }
 
 func (r approvalRecord) covers(kind string) bool {
@@ -154,51 +201,6 @@ func (r approvalRecord) covers(kind string) bool {
 		}
 	}
 	return false
-}
-
-// describe prints the record on a header line and its files grouped by
-// top-level directory, one group per line, so that a long list stays readable.
-// Short groups keep their full paths.
-func (r approvalRecord) describe() string {
-	pr := ""
-	if r.PR != 0 {
-		pr = fmt.Sprintf(" (PR #%d)", r.PR)
-	}
-	lines := []string{fmt.Sprintf("%s%s @%s  %s  [%s]", r.Branch, pr, short(r.SHA), r.State, strings.Join(r.Kinds, ", "))}
-	if r.Reason != "" {
-		lines = append(lines, "reason: "+r.Reason)
-	}
-	lines = append(lines, groupFiles(r.Files)...)
-	return strings.Join(lines, "\n    ")
-}
-
-// maxListedFiles is how many file names a group shows before it shows a count.
-const maxListedFiles = 4
-
-func groupFiles(files []string) []string {
-	groups := map[string][]string{}
-	for _, f := range files {
-		dir := ""
-		if i := strings.Index(f, "/"); i >= 0 {
-			dir = f[:i+1]
-		}
-		groups[dir] = append(groups[dir], f)
-	}
-	dirs := make([]string, 0, len(groups))
-	for dir := range groups {
-		dirs = append(dirs, dir)
-	}
-	sort.Strings(dirs)
-	lines := make([]string, 0, len(dirs))
-	for _, dir := range dirs {
-		paths := groups[dir]
-		line := strings.Join(paths, ", ")
-		if dir != "" && len(paths) > maxListedFiles {
-			line = fmt.Sprintf("%s (%d files)", dir, len(paths))
-		}
-		lines = append(lines, line)
-	}
-	return lines
 }
 
 func applyApproval(o options, sha string) options {
@@ -242,23 +244,39 @@ func requestApproval(o options, oc outcome) outcome {
 		oc.results = annotateFailure(oc.results, "approval denied: "+rec.Reason)
 	case found && rec.State == statePending:
 		oc.pending = true
-	case found:
+	case found && rec.State == stateApproved && rec.coversAll(needs):
 		return oc
+	case found && rec.State == stateApproved:
+		// The commit now needs more than was approved, for example because the
+		// base protects more paths. Ask again for everything, old and new.
+		oc = createRequest(o, oc, append(needs, rec.asNeeds()...))
 	default:
 		oc = createRequest(o, oc, needs)
 	}
 	return oc
 }
 
+func (r approvalRecord) asNeeds() []approvalNeed {
+	needs := make([]approvalNeed, 0, len(r.Kinds))
+	for _, k := range r.Kinds {
+		needs = append(needs, approvalNeed{kind: k, files: r.Files})
+	}
+	return needs
+}
+
 func createRequest(o options, oc outcome, needs []approvalNeed) outcome {
 	rec := newApprovalRecord(o, oc.sha, needs)
-	if err := o.approvals.save(rec); err != nil {
+	err := o.approvals.save(rec)
+	if err == nil {
+		err = o.approvals.supersede(rec.Branch, rec.SHA)
+	}
+	if err != nil {
 		oc.results = annotateFailure(oc.results, "could not record the approval request: "+err.Error())
 		return oc
 	}
 	oc.pending = true
 	if o.notify != nil {
-		say(o.notify, "approval requested: %s\n  approve with: gate approve %s\n", rec.describe(), o.name())
+		say(o.notify, "approval requested: %s\n  approve with: gate approve %s\n", rec.describe(), rec.pinnedRef())
 	}
 	return oc
 }
@@ -274,6 +292,12 @@ func annotateFailure(results []result, line string) []result {
 }
 
 func runApprovals(cmd string, args []string, out io.Writer) int {
+	return runApprovalsAsking(cmd, args, out, nil)
+}
+
+// runApprovalsAsking runs an approval command. When confirm is set, approve and
+// deny without a pinned commit show the request and ask before deciding.
+func runApprovalsAsking(cmd string, args []string, out io.Writer, confirm confirmer) int {
 	fs := flag.NewFlagSet("gate "+cmd, flag.ContinueOnError)
 	fs.SetOutput(out)
 	state := fs.String("state", defaultStateDir(), "directory that holds approval requests")
@@ -288,15 +312,14 @@ func runApprovals(cmd string, args []string, out io.Writer) int {
 		return exitError
 	}
 	store := approvalStore{dir: *state}
-	ref := strings.Join(refs, "")
+	d := decision{ref: strings.Join(refs, ""), state: stateApproved, confirm: confirm}
 	switch cmd {
 	case "approvals":
 		return listApprovals(store, *all, out)
-	case "approve":
-		return decideApproval(store, ref, stateApproved, "", out)
-	default:
-		return decideApproval(store, ref, stateDenied, *reason, out)
+	case "deny":
+		d.state, d.reason = stateDenied, *reason
 	}
+	return d.apply(store, out)
 }
 
 // parseInAnyOrder also reads the flags written after an argument. The flag
@@ -328,44 +351,45 @@ func checkApprovalArguments(cmd string, refs []string, reason string) error {
 	return nil
 }
 
-func listApprovals(store approvalStore, all bool, out io.Writer) int {
-	records, err := store.list()
-	if err != nil {
-		say(out, "gate: %v\n", err)
-		return exitError
-	}
-	if len(records) == 0 {
-		say(out, "no approval requests\n")
-		return exitPassed
-	}
-	shown := 0
-	for _, rec := range records {
-		if all || rec.State == statePending {
-			say(out, "%s\n\n", rec.describe())
-			shown++
-		}
-	}
-	if shown == 0 {
-		say(out, "no pending approval requests (%d decided; list them with --all)\n", len(records))
-	}
-	return exitPassed
+// confirmer asks the human whether to decide rec as state.
+type confirmer func(rec approvalRecord, state string) bool
+
+type decision struct {
+	ref, state, reason string
+	confirm            confirmer
 }
 
 func decideApproval(store approvalStore, ref, state, reason string, out io.Writer) int {
-	if ref == "" {
+	return decision{ref: ref, state: state, reason: reason}.apply(store, out)
+}
+
+func (d decision) apply(store approvalStore, out io.Writer) int {
+	if d.ref == "" {
 		say(out, "gate: a branch name or pull request number is required\n")
 		return exitError
 	}
-	rec, err := store.pendingFor(ref)
+	rec, err := store.pendingFor(d.ref)
 	if err != nil {
 		say(out, "gate: %v\n", err)
 		return exitError
 	}
-	rec.State, rec.Reason = state, reason
+	if d.confirm != nil && !strings.Contains(d.ref, "@") && !d.confirm(rec, d.state) {
+		say(out, "nothing decided\n")
+		return exitError
+	}
+	rec.State, rec.Reason = d.state, d.reason
+	rec.DecidedAt, rec.DecidedBy = time.Now().UTC(), currentUser()
 	if err := store.save(rec); err != nil {
 		say(out, "gate: %v\n", err)
 		return exitError
 	}
 	say(out, "%s\n", rec.describe())
 	return exitPassed
+}
+
+func currentUser() string {
+	if u, err := user.Current(); err == nil {
+		return u.Username
+	}
+	return os.Getenv("USER")
 }
