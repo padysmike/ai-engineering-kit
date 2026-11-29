@@ -1,11 +1,20 @@
 openapi: 3.1.0
 info:
-  title: Product API
+  title: Live Q&A API
   version: 0.1.0
   description: >
     The contract between the web UI and the server. Every request and response
     in the Go tests, the scenarios and the browser tests is checked against it.
-    See docs/contract.md.
+    See docs/contract.md and docs/adr/0006-live-qa-api.md.
+
+    Request schemas check only the shape of a request. The limits on a question's
+    text and the set of emoji are rules of the server, written in the operation
+    descriptions, so that a test can send a value the server has to refuse.
+
+    A request that breaks several rules gets the first refusal that applies:
+    invalid input (400), unknown room (404), missing presenter key (401), wrong
+    presenter key (403), unknown question (404), closed room (409), answered
+    question (409).
 paths:
   /healthz:
     get:
@@ -18,7 +27,311 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /api/rooms:
+    post:
+      operationId: openRoom
+      summary: Open a room.
+      description: >
+        Opens an empty room. The answer is the only place where the server hands
+        out the presenter key.
+      responses:
+        "201":
+          description: The room is open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenedRoom"
+  /api/rooms/{code}:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    get:
+      operationId: getRoom
+      summary: Join or load a room.
+      description: >
+        Joining a room is loading it: the server keeps no list of participants.
+        A closed room can be joined and loaded like an open one.
+      parameters:
+        - $ref: "#/components/parameters/BrowserId"
+      responses:
+        "200":
+          description: The room as this browser sees it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Room"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+  /api/rooms/{code}/questions:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    post:
+      operationId: postQuestion
+      summary: Post a question anonymously.
+      description: >
+        The request carries no browser id, so a question is never linked to the
+        browser that posted it. The server removes whitespace around the text
+        (provisional). What is left must have 1 to 280 characters, counted as
+        Unicode code points (provisional). Messages of the 400 refusal: "A
+        question cannot be empty" and "A question can have at most 280
+        characters". Message of the 409 refusal: "The room is closed".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewQuestion"
+      responses:
+        "201":
+          description: The question is posted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Question"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        "409":
+          $ref: "#/components/responses/NotAllowedNow"
+  /api/rooms/{code}/questions/{questionId}/vote:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+      - $ref: "#/components/parameters/QuestionId"
+      - $ref: "#/components/parameters/BrowserId"
+    put:
+      operationId: upvoteQuestion
+      summary: Upvote a question.
+      description: >
+        One vote per browser id. Repeating the request changes nothing and still
+        answers 200. Messages of the 409 refusal: "The room is closed" and "The
+        question is answered".
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedQuestion"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "404":
+          $ref: "#/components/responses/RoomOrQuestionNotFound"
+        "409":
+          $ref: "#/components/responses/NotAllowedNow"
+    delete:
+      operationId: takeBackVote
+      summary: Take back this browser's vote.
+      description: >
+        Without a vote to take back, nothing changes and the answer is still 200.
+        An answered question refuses this too, so its votes stay as they were
+        (provisional). Messages of the 409 refusal: "The room is closed" and
+        "The question is answered".
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedQuestion"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "404":
+          $ref: "#/components/responses/RoomOrQuestionNotFound"
+        "409":
+          $ref: "#/components/responses/NotAllowedNow"
+  /api/rooms/{code}/questions/{questionId}/reactions:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+      - $ref: "#/components/parameters/QuestionId"
+      - $ref: "#/components/parameters/BrowserId"
+    post:
+      operationId: reactToQuestion
+      summary: Add a reaction, or remove it by sending it again.
+      description: >
+        A toggle: it adds this browser's reaction with the emoji, and the same
+        request again removes it. The emoji must be exactly one of the strings
+        👍 ❤️ 😂 🤔 👏 (❤️ is U+2764 U+FE0F). Message of the 400 refusal for any
+        other value: "This emoji is not available". An answered question
+        refuses both adding and removing (removing is provisional), and so does
+        a closed room (removing is provisional). Messages of the 409 refusal:
+        "The room is closed" and "The question is answered".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReactionRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/ChangedQuestion"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "404":
+          $ref: "#/components/responses/RoomOrQuestionNotFound"
+        "409":
+          $ref: "#/components/responses/NotAllowedNow"
+  /api/rooms/{code}/questions/{questionId}/answered:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+      - $ref: "#/components/parameters/QuestionId"
+    put:
+      operationId: markQuestionAnswered
+      summary: Mark a question as answered.
+      description: >
+        Needs the presenter key of this room. The mark is final: no operation
+        removes it. Marking an answered question again changes nothing and
+        answers 204. A closed room is read-only, so it refuses this
+        (provisional). Message of the 409 refusal: "The room is closed".
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: The question is marked as answered.
+        "401":
+          $ref: "#/components/responses/PresenterKeyMissing"
+        "403":
+          $ref: "#/components/responses/PresenterKeyWrong"
+        "404":
+          $ref: "#/components/responses/RoomOrQuestionNotFound"
+        "409":
+          $ref: "#/components/responses/NotAllowedNow"
+  /api/rooms/{code}/closed:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    put:
+      operationId: closeRoom
+      summary: Close a room.
+      description: >
+        Needs the presenter key of this room. A closed room can still be joined
+        and read, and no operation reopens it. Closing a closed room changes
+        nothing and answers 204.
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: The room is closed.
+        "401":
+          $ref: "#/components/responses/PresenterKeyMissing"
+        "403":
+          $ref: "#/components/responses/PresenterKeyWrong"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+  /api/rooms/{code}/updates:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    get:
+      operationId: watchRoom
+      summary: Receive a room's changes over a WebSocket.
+      description: >
+        A WebSocket upgrade. All messages are text frames holding one JSON
+        object. The client sends one message, first: WatchRequest, with its
+        browser id (a browser cannot set headers on a WebSocket, and an id never
+        goes into a URL). The server answers with a Room message, and sends a
+        new one after every change in this room: a new question, a vote added or
+        taken back, a reaction added or removed, a question marked as answered,
+        the room closed. Each message is the whole room as getRoom would answer
+        it for that browser id, and replaces what the client had. The client
+        sends nothing else. If the first message is not a valid WatchRequest,
+        the server closes the connection with status 1008. Whenever a connection
+        ends, whatever its close status, the client calls getRoom to learn
+        whether the room still exists and connects again if it does. The test
+        check covers only the upgrade, not the messages; the tests of live
+        updates check those against WatchRequest and Room.
+      responses:
+        "101":
+          description: Switching to the WebSocket protocol.
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: >
+        The presenter key of the room, as answered by openRoom. The browser that
+        opened the room keeps it.
+  parameters:
+    RoomCode:
+      name: code
+      in: path
+      required: true
+      description: >
+        The room code, in any mix of upper and lower case. Any other text is
+        answered like a code that belongs to no room.
+      schema:
+        type: string
+      example: K7M2QX
+    QuestionId:
+      name: questionId
+      in: path
+      required: true
+      description: The id of a question in this room.
+      schema:
+        type: string
+      example: "3"
+    BrowserId:
+      name: X-Browser-Id
+      in: header
+      required: true
+      description: >
+        The random anonymous id of the browser, which the browser makes once and
+        keeps. It limits votes and reactions to one per browser. The server
+        never sends it to anyone.
+      schema:
+        $ref: "#/components/schemas/BrowserId"
+  responses:
+    ChangedQuestion:
+      description: The question after the request, as this browser sees it.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Question"
+    InvalidInput:
+      description: The request is not valid.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            message: A question can have at most 280 characters
+    PresenterKeyMissing:
+      description: The request has no presenter key.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            message: Only the presenter can do this
+    PresenterKeyWrong:
+      description: The key is not the presenter key of this room.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            message: Only the presenter can do this
+    RoomNotFound:
+      description: >
+        No room has this code: it was never opened, it is 30 days old or older,
+        or the server has restarted since.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            message: This room does not exist
+    RoomOrQuestionNotFound:
+      description: The room does not exist, or it has no question with this id.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            message: This question does not exist
+    NotAllowedNow:
+      description: >
+        The room is closed or the question is answered. The message says which;
+        a closed room is reported first.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            message: The room is closed
   schemas:
     Health:
       type: object
@@ -28,3 +341,150 @@ components:
         status:
           type: string
           enum: [ok]
+    Error:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          description: A sentence the UI can show as it is.
+      example:
+        message: This room does not exist
+    BrowserId:
+      type: string
+      pattern: "^[A-Za-z0-9-]{16,64}$"
+      example: 0f8b6c1e-52a4-4d0a-9c53-7d1f2b9a6e41
+    RoomCode:
+      type: string
+      pattern: "^[A-Z0-9]{6}$"
+      description: >
+        Letters and digits. The server answers it in upper case and accepts it
+        in either case.
+      example: K7M2QX
+    OpenedRoom:
+      type: object
+      additionalProperties: false
+      required: [code, presenterKey]
+      properties:
+        code:
+          $ref: "#/components/schemas/RoomCode"
+        presenterKey:
+          type: string
+          minLength: 1
+          description: The secret that allows marking questions and closing the room.
+      example:
+        code: K7M2QX
+        presenterKey: q3Zf0m9sXk2LwB7dRtYc1A
+    Room:
+      type: object
+      additionalProperties: false
+      required: [code, closed, questions]
+      properties:
+        code:
+          $ref: "#/components/schemas/RoomCode"
+        closed:
+          type: boolean
+        questions:
+          type: array
+          description: >
+            In the order to show them: open questions first, then answered ones.
+            Within each group the one with more votes comes first, and of two
+            with equal votes the older one.
+          items:
+            $ref: "#/components/schemas/Question"
+      example:
+        code: K7M2QX
+        closed: false
+        questions: []
+    NewQuestion:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          description: 1 to 280 characters; see postQuestion.
+      example:
+        text: Will the slides be shared?
+    Question:
+      type: object
+      additionalProperties: false
+      required: [id, text, votes, voted, answered, reactions]
+      properties:
+        id:
+          type: string
+          minLength: 1
+        text:
+          type: string
+          minLength: 1
+          maxLength: 280
+        votes:
+          type: integer
+          minimum: 0
+        voted:
+          type: boolean
+          description: Whether this browser has upvoted the question.
+        answered:
+          type: boolean
+        reactions:
+          type: array
+          description: >
+            One entry for each emoji of the set, in the order 👍 ❤️ 😂 🤔 👏,
+            also when its count is 0.
+          minItems: 5
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/Reaction"
+      example:
+        id: "3"
+        text: Will the slides be shared?
+        votes: 2
+        voted: true
+        answered: false
+        reactions:
+          - { emoji: "👍", count: 1, reacted: false }
+          - { emoji: "❤️", count: 0, reacted: false }
+          - { emoji: "😂", count: 0, reacted: false }
+          - { emoji: "🤔", count: 0, reacted: false }
+          - { emoji: "👏", count: 0, reacted: false }
+    Emoji:
+      type: string
+      enum: ["👍", "❤️", "😂", "🤔", "👏"]
+      example: "👍"
+    Reaction:
+      type: object
+      additionalProperties: false
+      required: [emoji, count, reacted]
+      properties:
+        emoji:
+          $ref: "#/components/schemas/Emoji"
+        count:
+          type: integer
+          minimum: 0
+        reacted:
+          type: boolean
+          description: Whether this browser has reacted with this emoji.
+      example:
+        emoji: "👍"
+        count: 1
+        reacted: false
+    ReactionRequest:
+      type: object
+      required: [emoji]
+      properties:
+        emoji:
+          type: string
+          description: One emoji of the set; see reactToQuestion.
+      example:
+        emoji: "👍"
+    WatchRequest:
+      description: The one message a watchRoom client sends.
+      type: object
+      additionalProperties: false
+      required: [browserId]
+      properties:
+        browserId:
+          $ref: "#/components/schemas/BrowserId"
+      example:
+        browserId: 0f8b6c1e-52a4-4d0a-9c53-7d1f2b9a6e41
