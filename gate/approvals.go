@@ -158,6 +158,7 @@ func (r approvalRecord) covers(kind string) bool {
 
 // describe prints the record on a header line and its files grouped by
 // top-level directory, one group per line, so that a long list stays readable.
+// Short groups keep their full paths.
 func (r approvalRecord) describe() string {
 	pr := ""
 	if r.PR != 0 {
@@ -177,27 +178,25 @@ const maxListedFiles = 4
 func groupFiles(files []string) []string {
 	groups := map[string][]string{}
 	for _, f := range files {
-		dir, name := "./", f
+		dir := ""
 		if i := strings.Index(f, "/"); i >= 0 {
-			dir, name = f[:i+1], f[i+1:]
+			dir = f[:i+1]
 		}
-		groups[dir] = append(groups[dir], name)
+		groups[dir] = append(groups[dir], f)
 	}
 	dirs := make([]string, 0, len(groups))
-	width := 0
 	for dir := range groups {
 		dirs = append(dirs, dir)
-		width = max(width, len(dir))
 	}
 	sort.Strings(dirs)
 	lines := make([]string, 0, len(dirs))
 	for _, dir := range dirs {
-		names := groups[dir]
-		listed := strings.Join(names, ", ")
-		if len(names) > maxListedFiles {
-			listed = fmt.Sprintf("%d files", len(names))
+		paths := groups[dir]
+		line := strings.Join(paths, ", ")
+		if dir != "" && len(paths) > maxListedFiles {
+			line = fmt.Sprintf("%s (%d files)", dir, len(paths))
 		}
-		lines = append(lines, fmt.Sprintf("%-*s  %s", width, dir, listed))
+		lines = append(lines, line)
 	}
 	return lines
 }

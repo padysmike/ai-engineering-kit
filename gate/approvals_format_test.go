@@ -12,19 +12,19 @@ func TestGroupFiles(t *testing.T) {
 		want  []string
 	}{
 		{
-			name:  "WHEN files sit in the root and in directories THEN each directory gets one aligned line",
+			name:  "WHEN files sit in the root and in directories THEN each directory gets one line with full paths",
 			files: []string{"Makefile", "app/a_test.go", "AGENTS.md", "app/b_test.go"},
-			want:  []string{"./    Makefile, AGENTS.md", "app/  a_test.go, b_test.go"},
+			want:  []string{"Makefile, AGENTS.md", "app/a_test.go, app/b_test.go"},
 		},
 		{
 			name:  "WHEN a directory holds more files than are listed THEN it shows their count",
 			files: []string{"gate/a.go", "gate/b.go", "gate/c.go", "gate/d.go", "gate/e.go"},
-			want:  []string{"gate/  5 files"},
+			want:  []string{"gate/ (5 files)"},
 		},
 		{
 			name:  "WHEN a path is nested THEN it is grouped by its top-level directory",
 			files: []string{"skills/review/SKILL.md"},
-			want:  []string{"skills/  review/SKILL.md"},
+			want:  []string{"skills/review/SKILL.md"},
 		},
 	}
 	for _, tc := range tests {
