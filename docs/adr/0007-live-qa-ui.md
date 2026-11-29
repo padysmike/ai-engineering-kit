@@ -6,10 +6,9 @@
 ## Context
 Several tickets build one small UI. Without a plan, each would invent its own routes, states and
 test ids. This plan follows `docs/product.md`, the spec (`ticket-0-qa-spec`, files 01–13), the
-API contract (`api/openapi.yaml` and ADR 0006, as of PR #29 at `63277d2`, plus the `PUBLIC_URL`
-setting, decided but not in that commit), `docs/ui.md` (plain HTML, CSS and JavaScript modules, no
-build step) and a UX review checklist. People use it on a phone during a talk, and the
-presenter's page is on a projector.
+API contract (`api/openapi.yaml` and ADR 0006, as of PR #29 at `b4e0b13`), `docs/ui.md` (plain
+HTML, CSS and JavaScript modules, no build step) and a UX review checklist. People use it on a
+phone during a talk, and the presenter's page is on a projector.
 
 ## Decision
 
@@ -29,8 +28,10 @@ presenter's page is on a projector.
   so a lowercase code works.
 - The key never appears on screen, in a URL or in the console. The page sends it only with
   `markQuestionAnswered` and `closeRoom`.
-- When `getRoom` answers 404, the page removes that room's key. When a presenter action answers
-  401 or 403, it shows the message, removes the key and shows the participant view.
+- The page deletes a room's key only on a 403 from a presenter action or a 404 from `getRoom`.
+  After a 403 it shows the message and the participant view, with a lasting notice: "This
+  browser can no longer present this room." A 401 means that the request carried no key, so the
+  page shows the message and keeps the stored key.
 - A draft question is kept in memory only. A reload loses it.
 
 Files: `app.js` (start, routing, storage), `api.js`, `screens/home.js`, `screens/room.js`,
@@ -84,11 +85,24 @@ A disabled button still shows whether this browser had voted or reacted.
   no `maxlength`. Over 280 it also says "too long" in words. The button stays enabled, so the
   server refuses, also for an empty question. JavaScript and Go trim a few rare characters
   differently; the server decides.
-- Success clears the field, unless the person changed it while the request ran. A refusal or a
-  network failure keeps the draft.
+- While a post is pending, the submit handler ignores every further submit, from Enter or the
+  button, so a question cannot be sent twice. A browser test covers this. The text area has
+  `enterkeyhint="send"`, because most phone keyboards have no Shift+Enter.
+- Success clears the field, unless the person changed it while the request ran, and shows
+  "Question sent" near the form in a `role="status"` element (`post-status`). It matters because
+  a new question may sort off screen. It is cleared when the person starts the next question or
+  submits again. A refusal or a network failure keeps the draft. After a network failure or
+  timeout the page adds: "Your question may not have been sent. Check the list before you send
+  it again."
 - When the room closes, a short explanation replaces the form: "This room is closed, so no more
-  questions can be posted." If the field was not empty, the draft stays below it, read-only and
-  selectable, as "Your question was not sent:". The same happens if the room disappears.
+  questions can be posted." Text that was not sent stays below it, read-only and selectable,
+  under "Your question was not sent:". If the page cannot know, after a network failure or
+  timeout of that text, the heading is "Your question may not have been sent:". The same happens
+  if the room disappears.
+- The closing update can arrive before the answer to a pending post, so the page waits for that
+  answer before it calls the text unsent. After a success it removes the sent text and still
+  shows "Question sent", which stays outside the replaced form. Text typed after sending counts
+  as not sent.
 
 ### Room, presenter
 The participant view without the question form; the presenter can still vote and react. It adds:
@@ -111,29 +125,49 @@ The participant view without the question form; the presenter can still vote and
 
 Confirmations are page elements, never `window.confirm`. Only one is open at a time. Opening one
 focuses Cancel, and cancelling returns focus to the button that opened it. A live update leaves
-it open, unless its action has already happened.
+it open, unless its action has already happened. A failed confirmation stays open, with the
+focus on Confirm, so the person can try again.
+
+When a focused control is removed or disabled for good, by a confirmation or by a live update,
+focus moves to a fixed place: for an answered question, to that question; for a closed room,
+also when the question form disappears, to the closed notice. Both can take focus
+(`tabindex="-1"`). Focus that is elsewhere does not move.
 
 ### Actions, errors and refusals
-- A button is disabled while its request runs, also if an update redraws it (longer for some,
-  see below). If disabling it moved the focus away, the focus returns when it is enabled again.
+- A button stays disabled while its request is pending, also if an update redraws it. If
+  disabling it moved the focus away, the focus returns when it is enabled again, unless the rule
+  above moves it.
 - There is no optimistic update, and the page shows only the last room it received. While the
   socket is live, it draws nothing from an action's answer. The next socket message shows the
   change, as ADR 0006 requires.
 - The socket message may come after the HTTP answer. Until then the shown state is stale, and
   the page chooses a button's call from that state: a second tap meant to undo would only repeat
-  the first call. So a vote, reaction, mark or close button stays disabled until the shown room
-  has the result of the request. That message may also arrive before the HTTP answer. If it has
-  not arrived 2 seconds after a successful answer, the page calls `getRoom`, shows that room and
-  enables the button. A failed request enables it at once.
-- Without a live socket (also before the live updates ticket), the page calls `getRoom` after
-  the action and ignores an answer older than the latest one it asked for.
-- The page does not repeat a failed request by itself. The person can tap again safely for
-  votes, reactions, marking and closing.
+  the first call. So after a success, a vote, reaction, mark or close button stays disabled
+  until the shown room has the result. That message may also arrive before the HTTP answer. If
+  it has not arrived 2 seconds after the successful answer, the page calls `getRoom`. The 2
+  seconds never start before that answer.
+- A refusal enables the button at once, because no change will come. After a 404 or 409 on a
+  room action, the page also calls `getRoom` and shows the new state. A 404 there shows Not
+  found; otherwise the first message stays visible.
+- `api.js` gives up on any request after 10 seconds and reports it like a network failure. After
+  a timeout or network failure of a room action or post, the server may have applied the change,
+  so the page calls `getRoom` and enables the button only after the room is loaded. `openRoom`
+  has no room to load: its button is enabled at once.
+- If a `getRoom` made for an action fails too, the page shows the error and a "Reload room"
+  button (`reload-room-button`). The waiting buttons stay disabled until that reload succeeds, or
+  a socket message arrives after the failure.
+- A successful `getRoom` ends the wait, whether or not its answer is shown. While the socket is
+  live, the page drops a `getRoom` answer if a socket message arrived after it sent that
+  request, so an older answer never replaces a newer message. Without a live socket (also before
+  the live updates ticket), the page calls `getRoom` after each successful action and ignores an
+  answer older than the latest one it asked for.
+- The page never repeats an action by itself. The person can safely try votes, reactions,
+  marking and closing again.
 - One `role="alert"` element is fixed to the bottom of the screen, so it is visible however far
-  the person scrolled, without covering the last question. It shows the server's `message` as it
-  is, or "Could not reach the server". The next successful action or a route change clears it.
-- After a 404 or 409 on a room action, the page calls `getRoom` and shows the new state. A 404
-  there shows Not found; otherwise the first message stays visible.
+  the person scrolled, without covering the last question. It holds only the message: the
+  server's `message` as it is, or "Could not reach the server". Next to it, outside that
+  element, a Dismiss button (`error-dismiss`) clears it; someone in a closed room may have no
+  other successful action. The next successful action or a route change also clears it.
 
 | Refusal | Message from the contract | Where it can appear |
 |---|---|---|
@@ -155,8 +189,11 @@ it open, unless its action has already happened.
   `getRoom`. A 404 shows Not found, which also covers a restart and an expired room. Otherwise
   it connects again, and keeps trying after 1, 2 and 4 seconds, then every 5. The status goes
   away, and the delay resets, at the first message of a new connection.
-- When the page becomes visible again, it calls `getRoom`, because a sleeping phone may not
-  notice a dead connection. Leaving the room closes the socket and stops the retries.
+- When the page becomes visible again, a sleeping phone may hold a socket that died silently.
+  The page closes the old socket, ignores any later event from it and opens a new one, showing
+  "Reconnecting…" until the first message, which is the whole room. If the new connection ends,
+  the rule above applies.
+- Leaving the room closes the socket and stops the retries.
 - An update reuses question elements by question id and never rebuilds the list. It keeps the
   draft, an open confirmation, the keyboard focus and the scroll offset. Moving an element can
   drop focus, so the page restores it without scrolling; scroll anchoring is off for the list.
@@ -187,14 +224,14 @@ the first ticket that needs this adds a scoped helper in a new test file.
 
 | Where | `data-testid` |
 |---|---|
-| Everywhere | `error` |
+| Everywhere | `error`, `error-dismiss` |
 | Home | `code-input`, `join-button`, `open-room-button`, `presenter-notice`, `service-status` |
-| Room states | `room-loading`, `retry-button`, `room-not-found`, `back-home-button`, `empty-state`, `closed-notice`, `connection-status` |
+| Room states | `room-loading`, `retry-button`, `reload-room-button`, `room-not-found`, `back-home-button`, `empty-state`, `closed-notice`, `connection-status` |
 | Room | `room-code` (once per page: in the header), `question-list` |
 | Question | `question`, `question-text`, `answered-label`, `vote-button`, `vote-count` |
 | Reactions | buttons `reaction-thumbs-up` (👍), `reaction-heart` (❤️), `reaction-joy` (😂), `reaction-thinking` (🤔), `reaction-clap` (👏); each count is the same id with `-count` |
-| Participant | `question-input`, `question-counter`, `post-button`, `form-closed`, `unsent-draft` |
-| Presenter | `presenter-notice`, `qr-panel`, `qr-toggle`, `qr-code` (the image), `qr-room-code`, `qr-error`, `local-address-warning` |
+| Participant | `question-input`, `question-counter`, `post-button`, `post-status`, `form-closed`, `unsent-draft` |
+| Presenter | `presenter-notice`, `qr-panel`, `qr-toggle`, `qr-code` (the image), `qr-room-code`, `qr-error`, `local-address-warning`, `presenter-lost` (shown in the participant view after a 403) |
 | Mark as answered | `answer-button`, `answer-confirm`, `answer-confirm-button`, `answer-cancel-button` |
 | Close room | `close-button`, `close-confirm`, `close-confirm-button`, `close-cancel-button` |
 
