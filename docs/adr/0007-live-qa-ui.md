@@ -159,7 +159,9 @@ also when the question form disappears, to the closed notice. Both can take focu
 - `api.js` gives up on any request after 10 seconds and reports it like a network failure. After
   a timeout or network failure of a room action or post, the server may have applied the change,
   so the page calls `getRoom` and enables the button only after the room is loaded. `openRoom`
-  has no room to load: its button is enabled at once.
+  has no room to load: its button is enabled at once. The server may still have opened a room
+  whose key this browser never got, and it counts toward the cap of 100 until it expires or the
+  server restarts.
 - If a `getRoom` made for an action fails too, the page shows the error and a "Reload room"
   button (`reload-room-button`). The waiting buttons stay disabled until that reload succeeds, or
   a socket message arrives after the failure. The button is outside the error element and does
@@ -233,7 +235,7 @@ the first ticket that needs this adds a scoped helper in a new test file.
 | Where | `data-testid` |
 |---|---|
 | Everywhere | `error`, `error-dismiss` |
-| Home | `code-input`, `join-button`, `open-room-button`, `presenter-notice`, `service-status` |
+| Home | `code-input`, `join-button`, `open-room-button`, `open-room-notice`, `service-status` |
 | Room states | `room-loading`, `retry-button`, `reload-room-button`, `room-not-found`, `back-home-button`, `empty-state`, `closed-notice`, `connection-status` |
 | Room | `room-code` (once per page: in the header), `question-list` |
 | Question | `question`, `question-text`, `answered-label`, `vote-button`, `vote-count` |
