@@ -8,7 +8,7 @@ metadata:
 
 # Write step definitions
 
-1. Read `docs/scenarios.md`, the helper in `app/scenario_state_test.go` and the existing `app/*_steps_test.go` files.
+1. Read `docs/scenarios.md`, the helper `perScenario` in `app/scenarios_test.go` and the existing `app/*_steps_test.go` files.
 2. Run `make bdd`. godog prints suggested stubs for undefined steps.
 3. Create `app/<feature>_steps_test.go` for the new feature. Never edit an existing steps file or an existing `.feature` file.
 4. Register steps inside `init()` with `registerSteps(func(sc *godog.ScenarioContext){...})`, using anchored patterns `^...$`.

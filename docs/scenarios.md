@@ -8,7 +8,7 @@ Requirements live as Gherkin files in `scenarios/*.feature` and run with [godog]
 - A step is an anchored regular expression (`^...$`). Capture groups are passed to the function as arguments (`string`, `int`, ...). A step function returns `error` or nothing.
 
 ## Per-scenario state
-All step files share one helper, `perScenario` in `app/scenario_state_test.go`. For each kind of state, declare a type, a `perScenario` variable and an accessor. Any step file can then call the accessor and reach the same state within one scenario.
+All step files share one helper, `perScenario` in `app/scenarios_test.go`. For each kind of state, declare a type, a `perScenario` variable and an accessor. Any step file can then call the accessor and reach the same state within one scenario.
 
 ```go
 type visit struct{ response *httptest.ResponseRecorder }

@@ -31,3 +31,15 @@ func TestFeatures(t *testing.T) {
 		t.Fatal("scenarios failed")
 	}
 }
+
+// The map is unguarded: godog must run the scenarios one at a time.
+type perScenario[T any] map[*godog.ScenarioContext]*T
+
+func (p perScenario[T]) of(sc *godog.ScenarioContext, create func() *T) *T {
+	state, ok := p[sc]
+	if !ok {
+		state = create()
+		p[sc] = state
+	}
+	return state
+}
