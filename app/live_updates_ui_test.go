@@ -268,21 +268,70 @@ func TestUI_Live_UpdatesWithTheQRCodeHidden_LeaveItHiddenAndThePageInPlace(t *te
 	}
 }
 
-func TestUI_Live_ReconnectingOnAPhone_FitsAndLeavesTheHeaderControlsInPlace(t *testing.T) {
-	presenter, _ := livePresenterInUI(t)
-	presenter.resize(360, 640)
-	const places = `JSON.stringify(["room-code", "qr-toggle"].map(id => { const box = document.querySelector('[data-testid="' + id + '"]').getBoundingClientRect(); return [Math.round(box.x), Math.round(box.y), box.right <= innerWidth] }))`
-	before := presenter.read(places)
-	// The next socket never connects, so the status stays.
-	presenter.evaluate(webSocketThatNeverConnects)
+// statusCovers names which of the given elements the connection status lies over.
+const statusCovers = `(ids => {
+	const find = id => document.querySelector('[data-testid="' + id + '"]');
+	const status = find("connection-status").getBoundingClientRect();
+	return ids.filter(id => {
+		const box = find(id).getBoundingClientRect();
+		return box.width > 0 && box.left < status.right && box.right > status.left && box.top < status.bottom && box.bottom > status.top;
+	}).join() })(%s)`
 
-	presenter.evaluate(endSocket)
+// headerKeepsItsHeight is "true" when the header is as tall without the status.
+const headerKeepsItsHeight = `(() => {
+	const header = document.querySelector(".room-header"), status = document.querySelector('[data-testid="connection-status"]');
+	const shown = header.getBoundingClientRect().height;
+	status.hidden = true;
+	const hidden = header.getBoundingClientRect().height;
+	status.hidden = false;
+	return String(shown === hidden) })()`
 
-	presenter.waitForText("connection-status", "Reconnecting…")
-	if after := presenter.read(places); after != before || strings.Contains(after, "false") {
-		t.Errorf("code and QR button: %s, before %s, want unmoved and inside 360 px", after, before)
+func TestUI_Live_Reconnecting_MovesAndCoversNothingAtAnySize(t *testing.T) {
+	presenter, code := livePresenterInUI(t)
+	for i := range 20 {
+		postOverHTTP(t, presenter.ui, code, fmt.Sprintf("Question %d?", i+1))
 	}
-	if presenter.read(scrollsSideways) != "false" {
-		t.Error("the page scrolls sideways at 360 px")
+	presenter.waitUntil("the questions are shown", `document.querySelectorAll('[data-testid="question"]').length === 20`)
+	// The reload after the lost connection gives an address that phones can
+	// use, so no warning stands above the QR code, and the next socket never
+	// connects, so the status stays.
+	presenter.evaluate(fmt.Sprintf(answerJoinURL, networkJoin))
+	presenter.evaluate(webSocketThatNeverConnects)
+	presenter.evaluate(endSocket)
+	presenter.waitForText("connection-status", "Reconnecting…")
+	presenter.waitUntil("the warning is gone", `document.querySelector('[data-testid="local-address-warning"]').hidden`)
+	presenter.waitUntil("the QR image has loaded", qrCodeLoaded)
+	tests := []struct {
+		name          string
+		width, height int64
+		beside        bool
+	}{
+		{"WHEN the screen is a narrow phone", 360, 640, false},
+		{"WHEN the screen is wide", 1100, 900, true},
+		{"WHEN the screen is wide and just tall enough for the full code", 1280, 720, true},
+	}
+	for _, tc := range tests {
+		t.Log(tc.name)
+		presenter.resize(tc.width, tc.height)
+		if presenter.read(headerKeepsItsHeight) != "true" {
+			t.Errorf("%s: the status changes the height of the header", tc.name)
+		}
+		// On a phone the QR code scrolls under the header, which hides it anyway.
+		mustStayClear := `["room-code", "qr-toggle"]`
+		if tc.beside {
+			mustStayClear = `["room-code", "qr-toggle", "qr-code"]`
+		}
+		for _, position := range []string{"0", "300"} {
+			presenter.evaluate(`(() => { window.scrollTo(0, ` + position + `); return true })()`)
+			if covered := presenter.read(fmt.Sprintf(statusCovers, mustStayClear)); covered != "" {
+				t.Errorf("%s, scrolled to %s: the status covers %s", tc.name, position, covered)
+			}
+		}
+		if presenter.read(scrollsSideways) != "false" {
+			t.Errorf("%s: the page scrolls sideways", tc.name)
+		}
+		if tc.beside {
+			expectCodeStaysInView(t, presenter, tc.name)
+		}
 	}
 }
