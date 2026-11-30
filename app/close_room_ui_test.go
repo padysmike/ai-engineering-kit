@@ -120,7 +120,8 @@ func TestUI_CloseRoom_AnswerLost_ReloadsAndShowsTheClosedRoom(t *testing.T) {
 }
 
 func TestUI_CloseRoom_ReloadFails_WaitsForReloadRoom(t *testing.T) {
-	presenter, _ := openRoomInUI(startUI(t))
+	presenter, code := openRoomInUI(startUI(t))
+	withoutLiveUpdates(presenter, code)
 	presenter.evaluate(failNextLoad)
 	presenter.confirmClosing()
 	presenter.text("reload-room-button")
@@ -162,6 +163,7 @@ func TestUI_CloseRoom_KeyMissing_KeepsTheStoredKey(t *testing.T) {
 
 func TestUI_ClosedRoom_PostFromAStalePage_KeepsTheDraftAsUnsent(t *testing.T) {
 	participant, closeRoom := participantAndKey(t)
+	withoutLiveUpdates(participant, participant.text("room-code"))
 	closeRoom()
 	participant.fill("question-input", "Too late?")
 
@@ -180,6 +182,7 @@ func TestUI_ClosedRoom_PostFromAStalePage_KeepsTheDraftAsUnsent(t *testing.T) {
 
 func TestUI_ClosedRoom_PostWithUnknownFate_SaysOnlyThatItMayNotBeSent(t *testing.T) {
 	participant, closeRoom := participantAndKey(t)
+	withoutLiveUpdates(participant, participant.text("room-code"))
 	closeRoom()
 	participant.evaluate(losePosts)
 	participant.fill("question-input", "Did you get this?")
