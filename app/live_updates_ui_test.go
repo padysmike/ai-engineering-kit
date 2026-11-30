@@ -229,3 +229,60 @@ func TestUI_Live_RoomGoneAfterAFailedReload_HidesReloadRoomAndEndsTheWait(t *tes
 		t.Error("Reload room stays beside Not found")
 	}
 }
+
+// livePresenterInUI opens a room whose presenter's sockets the test can reach.
+func livePresenterInUI(t *testing.T) (*page, string) {
+	t.Helper()
+	presenter, code := openRoomInUI(startUI(t))
+	presenter.open("/")
+	presenter.waitForText("service-status", "ok")
+	presenter.evaluate(recordSockets)
+	presenter.open("/#/rooms/" + code)
+	presenter.connected(1)
+	return presenter, code
+}
+
+func TestUI_Live_UpdatesWithTheQRCodeHidden_LeaveItHiddenAndThePageInPlace(t *testing.T) {
+	presenter, code := livePresenterInUI(t)
+	for i := range 20 {
+		postOverHTTP(t, presenter.ui, code, fmt.Sprintf("Question %d?", i+1))
+	}
+	presenter.waitUntil("the questions are shown", `document.querySelectorAll('[data-testid="question"]').length === 20`)
+	presenter.waitUntil("the QR image has loaded", qrCodeLoaded)
+	presenter.evaluate(countImageLoads)
+	presenter.click("qr-toggle")
+	presenter.evaluate(`(() => { window.scrollTo(0, 300); return true })()`)
+	before := presenter.number(`Math.round(window.scrollY)`)
+
+	postOverHTTP(t, presenter.ui, code, "One more?")
+
+	presenter.waitUntil("the new question is shown", `document.querySelectorAll('[data-testid="question"]').length === 21`)
+	if presenter.isVisible("qr-panel") || presenter.number(`window.imageLoads`) != 0 {
+		t.Error("the update opened the panel or loaded the image again")
+	}
+	if got := presenter.number(`Math.round(window.scrollY)`); before == 0 || got != before {
+		t.Errorf("scroll = %d, was %d", got, before)
+	}
+	if got := presenter.focusedTestID(); got != "qr-toggle" {
+		t.Errorf("focus is on %q, want qr-toggle", got)
+	}
+}
+
+func TestUI_Live_ReconnectingOnAPhone_FitsAndLeavesTheHeaderControlsInPlace(t *testing.T) {
+	presenter, _ := livePresenterInUI(t)
+	presenter.resize(360, 640)
+	const places = `JSON.stringify(["room-code", "qr-toggle"].map(id => { const box = document.querySelector('[data-testid="' + id + '"]').getBoundingClientRect(); return [Math.round(box.x), Math.round(box.y), box.right <= innerWidth] }))`
+	before := presenter.read(places)
+	// The next socket never connects, so the status stays.
+	presenter.evaluate(webSocketThatNeverConnects)
+
+	presenter.evaluate(endSocket)
+
+	presenter.waitForText("connection-status", "Reconnecting…")
+	if after := presenter.read(places); after != before || strings.Contains(after, "false") {
+		t.Errorf("code and QR button: %s, before %s, want unmoved and inside 360 px", after, before)
+	}
+	if presenter.read(scrollsSideways) != "false" {
+		t.Error("the page scrolls sideways at 360 px")
+	}
+}

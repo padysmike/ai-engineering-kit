@@ -17,6 +17,8 @@ li { border-top: 1px solid GrayText; padding-bottom: 0.75rem; }
 .vote:disabled { color: CanvasText; border-style: dashed; }
 .question-text { white-space: pre-wrap; }
 .room-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+/* On its own line, so showing it moves neither the code nor the QR button. */
+.connection-status { flex-basis: 100%; margin: 0; }
 /* The image has 512 pixels. Shown at half or full size, every module of the
    code keeps the same width. */
 #qr-panel img { display: block; width: 256px; height: 256px; padding: 0.5rem; background: #fff; image-rendering: pixelated; }
