@@ -67,6 +67,7 @@ export function createQrPanel({ imageUrl }) {
   return {
     showFor(room, isPresenter) {
       if (!isPresenter) {
+        removeImage();
         hide();
         return;
       }

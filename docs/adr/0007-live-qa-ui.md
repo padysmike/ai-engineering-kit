@@ -16,25 +16,33 @@ phone during a talk, and the presenter's page is on a projector.
 | URL | Screen |
 |---|---|
 | `/#/` (also any unknown route) | Home |
-| `/#/rooms/{code}` | Room, as presenter or participant |
+| `/#/rooms/{code}` | Room, participant view |
+| `/#/rooms/{code}/present` | Room, presenter view, in a browser that has the room's key |
+| `/#/rooms/{code}/` followed by anything else | Not found |
 
 - Joining is navigating to the room URL. This is the route the contract leaves to this ADR: the
   QR code holds `{scheme}://{host}/#/rooms/{CODE}`, with the code in upper case and never the key.
-- The role is not in the URL. A browser that has a key for the room shows the presenter view;
-  any other browser shows the participant view. The server still checks the key on each action.
+- The address sets the view. The room's own address always shows the participant view, also in
+  a browser that has the key, so that Join never lands in the presenter view. The presenter view
+  needs both the `/present` address and the stored key. The server still checks the key on each
+  action.
+- Without the key, `/present` shows the participant view. The page changes the address to the
+  room's own with `history.replaceState`, so that a copied address does not lead to this again,
+  and shows for that visit (`presenter-lost`): "This browser can't present this room. Presenter
+  controls work only in the browser that opened it." A reload no longer shows it. The same
+  happens when the key goes away while the presenter view is shown.
 - `localStorage` holds the browser id (made as ADR 0006 says) and one presenter key per room,
   stored under the code as the server returns it. After loading, the page takes the code from
   `Room.code`, uses it to look up the key and puts it into the URL with `history.replaceState`,
-  so a lowercase code works.
+  keeping `/present`, so a lowercase code works.
 - The key never appears on screen, in a URL or in the console. The page sends it only with
   `markQuestionAnswered` and `closeRoom`.
 - The page deletes a room's key only on a 403 from a presenter action or a 404 from `getRoom`.
-  After a 403 it shows the message and the participant view, with a lasting notice: "This
-  browser can no longer present this room." A 401 means that the request carried no key, so the
+  After a 403 it shows the message and the participant view as above. A 401 means that the request carried no key, so the
   page shows the message and keeps the stored key.
 - A draft question is kept in memory only. A reload loses it.
 
-Files: `app.js` (start, routing, storage), `api.js`, `dom.js` (shared element, focus and error
+Files: `app.js` (start, routing, storage), `routes.js` (the room addresses), `api.js`, `dom.js` (shared element, focus and error
 helpers), `screens/home.js`, `screens/room.js`, `screens/close-room.js` (closing the room and its
 confirmation), `screens/answering.js` (the Mark as answered control), `screens/confirmations.js`
 (how every confirmation behaves), `screens/question.js`, `screens/question-list.js` (the list,
@@ -56,7 +64,7 @@ Seen by everyone. In this order:
   and URL-encodes it. It accepts any case and leaves validation to the server.
 - **Open a room** (`openRoom`), with the notice: "You can present only from this browser on this
   device. Clearing its data or closing a private window loses the presenter controls." On success
-  the page stores the key and goes to the room.
+  the page stores the key and goes to the room's `/present` address.
 - **Service status** (`getHealth`), small and at the bottom. It still shows "ok", which an
   approved scenario checks. "checking" is its loading state, "unavailable" its failure.
 
@@ -88,6 +96,9 @@ that emoji's `reacted` is true and `reactToQuestion` otherwise. `api.js` URL-enc
 A disabled button still shows whether this browser had voted or reacted.
 
 ### Room, participant
+- In a browser that has the room's key, a link, "Open presenter view" (`presenter-view-link`),
+  leads to `/present` in the same tab, also in a closed room. No other browser shows it. It is
+  below the header, where the presenter view has its notice. Switching views drops a draft.
 - A question form above the list (`postQuestion`) with a labelled text area. Enter submits,
   Shift+Enter adds a line, and Enter during text composition (IME) does nothing special.
 - A counter "n / 280" counts the code points of the trimmed text, as the server does. There is
@@ -118,6 +129,11 @@ A disabled button still shows whether this browser had voted or reacted.
 ### Room, presenter
 The participant view without the question form; the presenter can still vote and react. It adds:
 - The notice "Presenter controls work only in this browser on this device."
+- Below it, a link, "Open participant view (opens in a new tab)" (`participant-view-link`), to
+  the room's own address, so that the presenter can see what the audience sees. A new tab leaves
+  the QR code, the scroll position and an open confirmation as they are. Neither view link is in
+  the header, because the QR panel's position counts on its height, and each is at least 44 px
+  high.
 - A QR panel with the image (`getRoomQrCode`) and the room code. It is open at first.
   A button in the header hides or shows it, so it is reachable however long the list is. When
   that button opens the panel above what the person sees, the page scrolls to it, below the
@@ -154,8 +170,8 @@ When a focused control is removed or disabled for good, by a confirmation or by 
 focus moves to a fixed place: for an answered question, to that question; for a closed room,
 also when the question form disappears, to the closed notice. Both can take focus
 (`tabindex="-1"`). Focus that is elsewhere does not move. After a 403 removes the presenter
-controls, the focus that was on them moves to the notice that this browser can no longer present
-the room (`presenter-lost`, which can also take focus).
+controls, the focus that was on them moves to the notice that this browser can't present the
+room (`presenter-lost`, which can also take focus).
 
 ### Actions, errors and refusals
 - A button stays disabled while its request is pending, also if an update redraws it. If
@@ -263,7 +279,8 @@ the first ticket that needs this adds a scoped helper in a new test file.
 | Question | `question`, `question-text`, `answered-label`, `vote-button`, `vote-count` |
 | Reactions | buttons `reaction-thumbs-up` (👍), `reaction-heart` (❤️), `reaction-joy` (😂), `reaction-thinking` (🤔), `reaction-clap` (👏); each count is the same id with `-count` |
 | Participant | `question-input`, `question-counter`, `post-button`, `post-status`, `form-closed`, `unsent-draft` |
-| Presenter | `presenter-notice`, `qr-panel`, `qr-toggle`, `qr-code` (the image), `qr-room-code`, `qr-error`, `local-address-warning`, `presenter-lost` (shown in the participant view after a 403) |
+| Presenter | `presenter-notice`, `participant-view-link`, `qr-panel`, `qr-toggle`, `qr-code` (the image), `qr-room-code`, `qr-error`, `local-address-warning` |
+| Back to presenting | `presenter-view-link`, `presenter-lost` (both only in the participant view) |
 | Mark as answered | `answer-button`, `answer-confirm`, `answer-confirm-button`, `answer-cancel-button` |
 | Close room | `close-button`, `close-confirm`, `close-confirm-button`, `close-cancel-button` |
 

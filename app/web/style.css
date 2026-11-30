@@ -23,6 +23,7 @@ li { border-top: 1px solid GrayText; padding-bottom: 0.75rem; }
 .answered-label { font-weight: bold; }
 .presenter-actions { margin-top: 0.75rem; padding-top: 0.5rem; border-top: 1px dashed GrayText; }
 .presenter-actions button { margin-right: 0.5rem; }
+.view-link { display: flex; align-items: center; width: fit-content; min-height: 44px; }
 .room-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
 /* A badge over the empty space above the room's heading. It takes no room, so
    showing it moves nothing, and the header keeps the height that the QR panel

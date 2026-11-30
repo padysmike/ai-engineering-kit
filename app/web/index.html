@@ -47,8 +47,10 @@
       </aside>
       <div class="room-main">
       <p data-testid="presenter-notice" hidden>Presenter controls work only in this browser on this device.</p>
+      <a class="view-link" data-testid="participant-view-link" target="_blank" rel="noopener" hidden>Open participant view (opens in a new tab)</a>
+      <a class="view-link" data-testid="presenter-view-link" hidden>Open presenter view</a>
       <p data-testid="closed-notice" role="status" tabindex="-1" hidden>This room is closed. You can still read the questions.</p>
-      <p data-testid="presenter-lost" role="status" tabindex="-1" hidden>This browser can no longer present this room.</p>
+      <p data-testid="presenter-lost" role="status" tabindex="-1" hidden>This browser can't present this room. Presenter controls work only in the browser that opened it.</p>
       <form id="post-form" hidden>
         <label for="question-input">Your question</label>
         <textarea id="question-input" data-testid="question-input" rows="3" enterkeyhint="send"></textarea>

@@ -24,7 +24,7 @@ async function openNewRoom(context) {
     context.device.keepPresenterKey(code, presenterKey);
     if (isCurrent()) {
       clearError();
-      context.goToRoom(code);
+      context.goToRoom(code, { presenting: true });
     }
   } catch (error) {
     failure = error;
