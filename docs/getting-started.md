@@ -10,13 +10,20 @@ From `git clone` to merged, gate-checked code.
 ## Setup
 You need git, Go, Docker, the GitHub CLI (`gh auth login`), make and curl.
 
-    git clone <this repository>
-    cd ai-engineering-kit
-    scripts/setup.sh
+1. Fork https://github.com/padysmike/ai-engineering-kit on GitHub. Clear **Copy the `<default>` branch only** (`<default>` is the name of the default branch), so that your fork also gets `main`.
+2. Clone your fork and run the first setup:
+
+        git clone https://github.com/<you>/ai-engineering-kit.git
+        cd ai-engineering-kit
+        scripts/setup.sh --new-project
+
+   Enter a new name for your project branch, such as `project`. A branch that already exists in your fork is used as it is, not created from `main`.
+
+Later, run `scripts/setup.sh` without the flag.
 
 The script walks you through every step and skips what is already done. `scripts/setup.sh --check` only reports. What it does:
 
-1. **Your own repository.** If `origin` is someone else's, it creates `<you>/ai-engineering-kit` (public by default, because rulesets on private repositories need GitHub Pro), renames the old remote to `upstream` and pushes `main`.
+1. **Your own repository.** If `origin` is someone else's, it creates `<you>/ai-engineering-kit` (public by default, because rulesets on private repositories need GitHub Pro), renames the old remote to `upstream` and pushes `main`. With a fork, `origin` is already yours, so setup skips creating a repository.
 2. **Project branch.** Creates it from `main` and makes it the default branch.
 3. **Ruleset `gate`** on the default branch and `main`.
 4. **Two fine-grained tokens**, limited to your repository. It shows what to click and checks each token before saving it:

@@ -15,11 +15,18 @@ Materials for the lecture "Ze života developera v AI době" (a day in the life 
 | `scripts/` | `setup.sh` for your copy, and the check scripts used by the Makefile |
 
 ## Start here
-    git clone https://github.com/padysmike/ai-engineering-kit.git
-    cd ai-engineering-kit
-    scripts/setup.sh
+1. Fork https://github.com/padysmike/ai-engineering-kit on GitHub. Clear **Copy the `<default>` branch only** (`<default>` is the name of the default branch), so that your fork also gets `main`.
+2. Clone your fork and run the first setup:
 
-The script walks you through everything: your own copy of the repository, a project branch, the GitHub ruleset, two tokens, the merge gate and the MCP connections for your agent: the gate and, if you like, a tracker (Linear by default, or Jira). Run it again at any time; `scripts/setup.sh --check` only reports what is missing. Then read `docs/getting-started.md`. To present the kit live, follow `docs/demo.md`.
+        git clone https://github.com/<you>/ai-engineering-kit.git
+        cd ai-engineering-kit
+        scripts/setup.sh --new-project
+
+   Enter a new name for your project branch, such as `project`. A branch that already exists in your fork is used as it is, not created from `main`.
+
+Later, run `scripts/setup.sh` without the flag; `scripts/setup.sh --check` only reports what is missing.
+
+The script walks you through setup: a project branch, the GitHub ruleset, two tokens, the merge gate and the MCP connections for your agent: the gate and, if you like, a tracker (Linear by default, or Jira). Then read `docs/getting-started.md`. To present the kit live, follow `docs/demo.md`.
 
 `main` holds the kit. Your product lives on its own project branch, which setup makes the default branch.
 
