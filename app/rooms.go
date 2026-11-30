@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/subtle"
 	"errors"
@@ -14,6 +15,7 @@ const roomCodeLength = 6
 
 var (
 	errRoomNotFound      = errors.New("no room has this code")
+	errQuestionNotFound  = errors.New("the room has no question with this id")
 	errRoomClosed        = errors.New("the room is closed")
 	errPresenterKeyUnset = errors.New("no presenter key was sent")
 	errPresenterKeyWrong = errors.New("the key is not the room's presenter key")
@@ -27,7 +29,13 @@ type room struct {
 
 type storedRoom struct {
 	room
-	questions []question
+	questions []*question
+}
+
+// roomView is a copy of a room as one browser sees it.
+type roomView struct {
+	room
+	questions []questionView
 }
 
 // roomStore owns every room of one server instance and is safe for concurrent
@@ -74,31 +82,62 @@ func (s *roomStore) find(code string) (room, bool) {
 	return found.room, ok
 }
 
-// snapshot copies a room and its questions, so the caller can read them while
-// the room changes.
-func (s *roomStore) snapshot(code string) (storedRoom, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	found, ok := s.lookUp(code)
-	if !ok {
-		return storedRoom{}, false
-	}
-	return storedRoom{room: found.room, questions: slices.Clone(found.questions)}, true
+// snapshot is the room as a browser that has not voted sees it.
+func (s *roomStore) snapshot(code string) (roomView, bool) {
+	return s.snapshotFor(code, "")
 }
 
-func (s *roomStore) addQuestion(code, text string) (question, error) {
+// snapshotFor copies a room with its questions in the order to show them, as
+// one browser sees them, so the caller can read them while the room changes.
+func (s *roomStore) snapshotFor(code, browserID string) (roomView, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	found, ok := s.lookUp(code)
 	if !ok {
-		return question{}, errRoomNotFound
+		return roomView{}, false
+	}
+	questions := make([]questionView, len(found.questions))
+	for i, each := range found.questions {
+		questions[i] = each.viewFor(browserID)
+	}
+	// Stable: of two questions with equal votes the older one stays first.
+	slices.SortStableFunc(questions, func(a, b questionView) int { return cmp.Compare(b.votes, a.votes) })
+	return roomView{room: found.room, questions: questions}, true
+}
+
+func (s *roomStore) addQuestion(code, text string) (questionView, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found, ok := s.lookUp(code)
+	if !ok {
+		return questionView{}, errRoomNotFound
 	}
 	if found.closed {
-		return question{}, errRoomClosed
+		return questionView{}, errRoomClosed
 	}
-	added := question{id: strconv.Itoa(len(found.questions) + 1), text: text}
+	added := &question{id: strconv.Itoa(len(found.questions) + 1), text: text, voters: map[string]bool{}}
 	found.questions = append(found.questions, added)
-	return added, nil
+	return added.viewFor(""), nil
+}
+
+// changeQuestion applies what one browser does to a question and returns the
+// question as that browser then sees it.
+func (s *roomStore) changeQuestion(code, questionID, browserID string, change func(*question, string)) (questionView, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found, ok := s.lookUp(code)
+	if !ok {
+		return questionView{}, errRoomNotFound
+	}
+	i := slices.IndexFunc(found.questions, func(q *question) bool { return q.id == questionID })
+	if i < 0 {
+		return questionView{}, errQuestionNotFound
+	}
+	if found.closed {
+		return questionView{}, errRoomClosed
+	}
+	change(found.questions[i], browserID)
+	return found.questions[i].viewFor(browserID), nil
 }
 
 // closeRoom closes a room for good. Closing a closed room changes nothing.
