@@ -30,6 +30,7 @@ type room struct {
 type storedRoom struct {
 	room
 	questions []*question
+	watchers  map[chan struct{}]bool
 }
 
 // roomView is a copy of a room as one browser sees it.
@@ -62,7 +63,7 @@ func (s *roomStore) open() room {
 		code = s.newCode()
 	}
 	opened := room{code: code, presenterKey: rand.Text()}
-	s.rooms[code] = &storedRoom{room: opened}
+	s.rooms[code] = &storedRoom{room: opened, watchers: map[chan struct{}]bool{}}
 	return opened
 }
 
@@ -117,12 +118,13 @@ func (s *roomStore) addQuestion(code, text string) (questionView, error) {
 	}
 	added := &question{id: strconv.Itoa(len(found.questions) + 1), text: text, voters: map[string]bool{}}
 	found.questions = append(found.questions, added)
+	found.signalChange()
 	return added.viewFor(""), nil
 }
 
 // changeQuestion applies what one browser does to a question and returns the
 // question as that browser then sees it.
-func (s *roomStore) changeQuestion(code, questionID, browserID string, change func(*question, string)) (questionView, error) {
+func (s *roomStore) changeQuestion(code, questionID, browserID string, change func(*question, string) bool) (questionView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	found, ok := s.lookUp(code)
@@ -136,7 +138,9 @@ func (s *roomStore) changeQuestion(code, questionID, browserID string, change fu
 	if found.closed {
 		return questionView{}, errRoomClosed
 	}
-	change(found.questions[i], browserID)
+	if change(found.questions[i], browserID) {
+		found.signalChange()
+	}
 	return found.questions[i].viewFor(browserID), nil
 }
 
@@ -148,7 +152,10 @@ func (s *roomStore) closeRoom(code, presenterKey string) error {
 	if err != nil {
 		return err
 	}
-	found.closed = true
+	if !found.closed {
+		found.closed = true
+		found.signalChange()
+	}
 	return nil
 }
 

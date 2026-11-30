@@ -45,6 +45,7 @@ func (a roomAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/rooms/{code}/closed", a.closeRoom)
 	mux.HandleFunc("PUT /api/rooms/{code}/questions/{questionId}/vote", a.upvoteQuestion)
 	mux.HandleFunc("DELETE /api/rooms/{code}/questions/{questionId}/vote", a.takeBackVote)
+	mux.HandleFunc("GET /api/rooms/{code}/updates", a.watchRoom)
 }
 
 func (a roomAPI) openRoom(w http.ResponseWriter, r *http.Request) {
@@ -66,12 +67,18 @@ func (a roomAPI) getRoom(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusNotFound, roomNotFoundMessage)
 		return
 	}
-	writeJSON(w, http.StatusOK, roomResponse{
+	writeJSON(w, http.StatusOK, a.roomResponseFor(r, found))
+}
+
+// roomResponseFor is a room as the answer to r shows it. For a WebSocket, r is
+// the upgrade request, so joinUrl starts with http or https there too.
+func (a roomAPI) roomResponseFor(r *http.Request, found roomView) roomResponse {
+	return roomResponse{
 		Code:      found.code,
 		JoinURL:   joinURL(a.publicURL, r, found.code),
 		Closed:    found.closed,
 		Questions: questionResponses(found.questions),
-	})
+	}
 }
 
 // readBrowserID returns the browser id of the request. It answers the refusal
