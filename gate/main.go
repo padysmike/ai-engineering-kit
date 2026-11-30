@@ -538,8 +538,10 @@ func newPainter(w io.Writer) painter {
 	return painter{on: err == nil && st.Mode()&os.ModeCharDevice != 0}
 }
 
-func (p painter) green(s string) string { return p.wrap("32", s) }
-func (p painter) red(s string) string   { return p.wrap("1;31", s) }
+func (p painter) green(s string) string  { return p.wrap("32", s) }
+func (p painter) red(s string) string    { return p.wrap("1;31", s) }
+func (p painter) yellow(s string) string { return p.wrap("33", s) }
+func (p painter) dim(s string) string    { return p.wrap("2", s) }
 
 func (p painter) wrap(code, s string) string {
 	if !p.on {
