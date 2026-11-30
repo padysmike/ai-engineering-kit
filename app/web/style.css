@@ -40,7 +40,9 @@ li { border-top: 1px solid GrayText; padding-bottom: 0.75rem; }
   .room-main { flex: 1; min-width: 0; }
   #qr-panel { order: 1; position: sticky; top: 7rem; width: 17rem; flex: none; }
 }
-@media (min-width: 80rem) {
+/* The large code also needs the height, or its lower part would be off the
+   screen. */
+@media (min-width: 80rem) and (min-height: 45rem) {
   #qr-panel { width: 33rem; }
   #qr-panel img { width: 512px; height: 512px; }
 }

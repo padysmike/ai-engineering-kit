@@ -43,7 +43,7 @@ export function createQrPanel({ imageUrl }) {
     removeImage();
     shownCode = code;
     image = createImage(code);
-    panel.prepend(image);
+    failed.before(image);
   }
 
   function hide() {
@@ -51,9 +51,17 @@ export function createQrPanel({ imageUrl }) {
     panel.hidden = true;
   }
 
+  // On a narrow screen the panel is above the list, so someone who has scrolled
+  // down would not see it open. The header stays at the top and would cover it.
+  function bringIntoView() {
+    const hiddenPart = panel.getBoundingClientRect().top - toggle.parentElement.getBoundingClientRect().bottom;
+    if (hiddenPart < 0) window.scrollBy(0, hiddenPart);
+  }
+
   toggle.addEventListener("click", () => {
     open = !open;
     showOpen();
+    if (open) bringIntoView();
   });
 
   return {
