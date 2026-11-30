@@ -61,6 +61,7 @@ function decodedSegment(segment) {
 function showRoute() {
   visit += 1;
   clearError();
+  room.leave();
   const match = ROOM_ROUTE.exec(location.hash);
   byTestId("code-input").value = "";
   document.getElementById("home-screen").hidden = Boolean(match);

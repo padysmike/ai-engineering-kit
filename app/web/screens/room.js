@@ -1,5 +1,8 @@
-import { getRoom } from "../api.js";
+import { getRoom, postQuestion } from "../api.js";
 import { byTestId, clearError, rememberFocus, showError } from "../dom.js";
+import { createPostForm } from "./post-form.js";
+import { questionItem } from "./question.js";
+import { createReload } from "./reload.js";
 
 const ROOM_CODE_TEXT = /^[A-Za-z0-9]+$/;
 const EMPTY_FOR_PARTICIPANT = "No questions yet. Ask the first one.";
@@ -22,6 +25,7 @@ function render(room, isPresenter) {
   byTestId("presenter-notice").hidden = !isPresenter;
   byTestId("empty-state").textContent = isPresenter ? EMPTY_FOR_PRESENTER : EMPTY_FOR_PARTICIPANT;
   byTestId("empty-state").hidden = room.questions.length > 0;
+  byTestId("question-list").replaceChildren(...room.questions.map(questionItem));
   showState("loaded");
 }
 
@@ -29,17 +33,31 @@ export function createRoom(context) {
   const { device } = context;
   let requestedCode = "";
 
+  const fetchRoom = () => getRoom(requestedCode, device.browserId());
+  const reload = createReload({ context, load: fetchRoom, show: showRoom, gone: showFailure });
+  const postForm = createPostForm({
+    context,
+    send: (text) => postQuestion(requestedCode, text),
+    reload: reload.start,
+  });
+
+  function showRoom(room) {
+    const isPresenter = device.presenterKey(room.code) !== null;
+    render(room, isPresenter);
+    postForm.showFor(isPresenter);
+  }
+
   async function load() {
     const isCurrent = context.watchVisit();
     const restoreRetryFocus = rememberFocus(byTestId("retry-button"));
     showState("loading");
     try {
-      const room = await getRoom(requestedCode, device.browserId());
+      const room = await fetchRoom();
       if (!isCurrent()) return;
       clearError();
       history.replaceState(null, "", `#/rooms/${room.code}`);
       requestedCode = room.code;
-      render(room, device.presenterKey(room.code) !== null);
+      showRoom(room);
     } catch (error) {
       if (!isCurrent()) return;
       showFailure(error);
@@ -62,6 +80,11 @@ export function createRoom(context) {
   byTestId("back-home-button").addEventListener("click", context.goHomeToJoin);
 
   return {
+    // Forgets everything that belongs to the room shown before.
+    leave() {
+      reload.cancel();
+      postForm.reset();
+    },
     show(code) {
       requestedCode = code;
       // The contract answers any other text like an unknown code, and some of

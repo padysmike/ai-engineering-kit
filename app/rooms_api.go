@@ -27,10 +27,10 @@ type openedRoomResponse struct {
 }
 
 type roomResponse struct {
-	Code      string     `json:"code"`
-	JoinURL   string     `json:"joinUrl"`
-	Closed    bool       `json:"closed"`
-	Questions []struct{} `json:"questions"`
+	Code      string             `json:"code"`
+	JoinURL   string             `json:"joinUrl"`
+	Closed    bool               `json:"closed"`
+	Questions []questionResponse `json:"questions"`
 }
 
 type errorResponse struct {
@@ -40,6 +40,7 @@ type errorResponse struct {
 func (a roomAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/rooms", a.openRoom)
 	mux.HandleFunc("GET /api/rooms/{code}", a.getRoom)
+	mux.HandleFunc("POST /api/rooms/{code}/questions", a.postQuestion)
 }
 
 func (a roomAPI) openRoom(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +57,7 @@ func (a roomAPI) getRoom(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, invalidRequestMessage)
 		return
 	}
-	found, ok := a.rooms.find(r.PathValue("code"))
+	found, ok := a.rooms.snapshot(r.PathValue("code"))
 	if !ok {
 		refuse(w, http.StatusNotFound, roomNotFoundMessage)
 		return
@@ -64,7 +65,7 @@ func (a roomAPI) getRoom(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, roomResponse{
 		Code:      found.code,
 		JoinURL:   joinURL(a.publicURL, r, found.code),
-		Questions: []struct{}{},
+		Questions: questionResponses(found.questions),
 	})
 }
 
