@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 )
@@ -24,13 +26,29 @@ func (p *page) paste(testID, text string) {
 	runOnPage(p, "pasting into "+testID, chromedp.Evaluate[bool](script))
 }
 
-// keepTyping types into a field after what it already holds.
-func (p *page) keepTyping(testID, keys string) {
-	runOnPage(p, "typing into "+testID, chromedp.SendKeys(byTestID(testID), keys))
+// pressEnter presses Enter in a field as a keyboard does: the key down carries
+// the text, so a page that cancels it also stops the line break. The helpers
+// that type with SendKeys send the text separately, and Chrome inserts it even
+// after the page cancelled the key.
+func (p *page) pressEnter(testID string, modifiers ...chromedp.Modifier) {
+	runOnPage(p, "focusing "+testID, chromedp.Focus(byTestID(testID)))
+	events := kb.Encode('\r')
+	down, up := *events[0], *events[len(events)-1]
+	down.Text, down.UnmodifiedText = "\r", "\r"
+	runOnPage(p, "pressing Enter in "+testID, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
+		for _, event := range []input.DispatchKeyEventParams{down, up} {
+			chromedp.KeyModifiers(modifiers...)(&event)
+			if _, err := cdp.Call(ctx, t, input.DispatchKeyEvent, event); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
 }
 
-func (p *page) pressShiftEnter() {
-	runOnPage(p, "pressing Shift+Enter", chromedp.KeyEvent(kb.Enter, chromedp.KeyModifiers(chromedp.ModifierShift)))
+// keepTyping types into a field after what it already holds.
+func (p *page) keepTyping(testID, text string) {
+	runOnPage(p, "typing into "+testID, chromedp.SendKeys(byTestID(testID), text))
 }
 
 func (p *page) value(testID string) string {
