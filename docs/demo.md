@@ -16,8 +16,7 @@ On the same machine and network that you will present from:
 - [ ] `main` on GitHub holds the version of the kit you want to show. A new project branch starts from it.
 - [ ] `scripts/setup.sh --check` shows no `[todo]` or `[fail]`. It also tests both tokens, so an expired one shows here.
 - [ ] The gate was rebuilt from a version of the kit that includes KIT-4f, so a branch cannot replace the checks with its own `GNUmakefile`.
-- [ ] If `gate/` on the project branch changed since the gate was built, run `scripts/setup.sh` again. It rebuilds the gate; `--check` does not tell you that it is old.
-- [ ] If `gate/checks.Dockerfile` changed since you built the check image, rebuild it (`gate/README.md`). An image without Chromium fails every browser test.
+- [ ] `$STATE/start-gate.sh --update` prints no warning. It rebuilds the gate and the check image when `main` changed since the last build; an image without Chromium fails every browser test.
 - [ ] Chromium is installed where the agent runs, so `make ui` runs the browser tests instead of skipping them.
 - [ ] `$STATE/start-gate.sh` runs in its own terminal and names your new project branch.
 - [ ] `$STATE/approve.sh checks` shows every check on.
@@ -96,7 +95,7 @@ A person does this, not an agent.
 
        scripts/setup.sh --new-project
 
-   Give a name that has **never been used**, for example one with the date. If a branch with that name exists, the script reuses it as it is. A new name creates a branch from `main`, makes it the default and rebuilds the gate from it.
+   Give a name that has **never been used**, for example one with the date. If a branch with that name exists, the script reuses it as it is. A new name creates a branch from `main` and makes it the default.
 4. Create a new, empty project in the tracker.
 5. Start the gate again with `$STATE/start-gate.sh`, and start a new agent session.
 6. Go through the pre-flight checklist.
