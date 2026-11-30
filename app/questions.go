@@ -61,7 +61,7 @@ func (a roomAPI) postQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 	added, err := a.rooms.addQuestion(r.PathValue("code"), text)
 	if err != nil {
-		refuse(w, http.StatusNotFound, roomNotFoundMessage)
+		refuseRoomError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, newQuestionResponse(added))

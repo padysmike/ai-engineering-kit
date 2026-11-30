@@ -56,5 +56,8 @@ export const openRoom = () => request("POST", "/api/rooms");
 export const getRoom = (code, browserId) =>
   request("GET", `/api/rooms/${encodeURIComponent(code)}`, { headers: { "X-Browser-Id": browserId } });
 
+export const closeRoom = (code, presenterKey) =>
+  request("PUT", `/api/rooms/${encodeURIComponent(code)}/closed`, { token: presenterKey });
+
 export const postQuestion = (code, text) =>
   request("POST", `/api/rooms/${encodeURIComponent(code)}/questions`, { body: { text } });

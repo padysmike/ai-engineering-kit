@@ -1,5 +1,6 @@
-import { getRoom, postQuestion } from "../api.js";
+import { closeRoom, getRoom, postQuestion } from "../api.js";
 import { byTestId, clearError, rememberFocus, showError } from "../dom.js";
+import { createCloseRoom } from "./close-room.js";
 import { createPostForm } from "./post-form.js";
 import { questionItem } from "./question.js";
 import { createReload } from "./reload.js";
@@ -7,6 +8,7 @@ import { createReload } from "./reload.js";
 const ROOM_CODE_TEXT = /^[A-Za-z0-9]+$/;
 const EMPTY_FOR_PARTICIPANT = "No questions yet. Ask the first one.";
 const EMPTY_FOR_PRESENTER = "No questions yet. Share the QR code or the room code.";
+const EMPTY_WHEN_CLOSED = "No questions were asked in this room.";
 
 function showState(visible) {
   const states = {
@@ -20,10 +22,16 @@ function showState(visible) {
   }
 }
 
+function emptyText(room, isPresenter) {
+  if (room.closed) return EMPTY_WHEN_CLOSED;
+  return isPresenter ? EMPTY_FOR_PRESENTER : EMPTY_FOR_PARTICIPANT;
+}
+
 function render(room, isPresenter) {
   byTestId("room-code").textContent = room.code;
   byTestId("presenter-notice").hidden = !isPresenter;
-  byTestId("empty-state").textContent = isPresenter ? EMPTY_FOR_PRESENTER : EMPTY_FOR_PARTICIPANT;
+  byTestId("closed-notice").hidden = !room.closed;
+  byTestId("empty-state").textContent = emptyText(room, isPresenter);
   byTestId("empty-state").hidden = room.questions.length > 0;
   byTestId("question-list").replaceChildren(...room.questions.map(questionItem));
   showState("loaded");
@@ -32,6 +40,7 @@ function render(room, isPresenter) {
 export function createRoom(context) {
   const { device } = context;
   let requestedCode = "";
+  let shownRoom = null;
 
   const fetchRoom = () => getRoom(requestedCode, device.browserId());
   const reload = createReload({ context, load: fetchRoom, show: showRoom, gone: showFailure });
@@ -41,10 +50,30 @@ export function createRoom(context) {
     reload: reload.start,
   });
 
+  const closing = createCloseRoom({
+    context,
+    send: () => closeRoom(requestedCode, device.presenterKey(requestedCode)),
+    reload: reload.start,
+    keyRefused,
+  });
+
   function showRoom(room) {
+    const losesFocus = room.closed && (closing.holdsFocus() || postForm.holdsFocus());
     const isPresenter = device.presenterKey(room.code) !== null;
+    shownRoom = room;
     render(room, isPresenter);
-    postForm.showFor(isPresenter);
+    postForm.showFor({ isPresenter, closed: room.closed });
+    closing.showFor({ available: isPresenter && !room.closed });
+    if (losesFocus) byTestId("closed-notice").focus();
+  }
+
+  // The stored key is useless, so this browser becomes a participant's.
+  function keyRefused() {
+    const losesFocus = closing.holdsFocus();
+    device.forgetPresenterKey(requestedCode);
+    showRoom(shownRoom);
+    byTestId("presenter-lost").hidden = false;
+    if (losesFocus) byTestId("presenter-lost").focus();
   }
 
   async function load() {
@@ -84,6 +113,8 @@ export function createRoom(context) {
     leave() {
       reload.cancel();
       postForm.reset();
+      closing.reset();
+      byTestId("presenter-lost").hidden = true;
     },
     show(code) {
       requestedCode = code;

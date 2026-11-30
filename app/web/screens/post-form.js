@@ -3,7 +3,8 @@ import { byTestId, clearError, rememberFocus, showError } from "../dom.js";
 
 const MAX_QUESTION_LENGTH = 280;
 const SENT = "Question sent";
-const MAYBE_NOT_SENT = "Your question may not have been sent. Check the list before you send it again.";
+const MAYBE_NOT_SENT = "Your question may not have been sent.";
+const CHECK_BEFORE_RESENDING = " Check the list before you send it again.";
 
 // send posts a text to the room shown. reload loads that room again and
 // resolves once it has been loaded.
@@ -12,7 +13,25 @@ export function createPostForm({ context, send, reload }) {
   const input = byTestId("question-input");
   const button = byTestId("post-button");
   const status = byTestId("post-status");
+  const replacement = byTestId("form-closed");
   let pending = false;
+  let hadFocus = false;
+  let isPresenter = false;
+  let closed = false;
+  // The text of the last post whose fate the page cannot know, or null.
+  let uncertainText = null;
+
+  // A closed room replaces the form and keeps what was not sent. While a post
+  // is pending, the page does not know yet whether its text was sent.
+  function showForm() {
+    const replaced = closed && !isPresenter;
+    form.hidden = isPresenter || closed;
+    replacement.hidden = !replaced;
+    if (uncertainText !== null) status.textContent = replaced ? MAYBE_NOT_SENT : MAYBE_NOT_SENT + CHECK_BEFORE_RESENDING;
+    document.getElementById("unsent").hidden = !replaced || pending || input.value.trim() === "";
+    document.getElementById("unsent-heading").hidden = input.value === uncertainText;
+    byTestId("unsent-draft").textContent = input.value;
+  }
 
   // The server counts code points after trimming, and has the last word.
   function showLength() {
@@ -30,10 +49,11 @@ export function createPostForm({ context, send, reload }) {
   }
 
   // Returns once the form may be used again.
-  async function showFailure(error) {
+  async function showFailure(error, sentText) {
     showError(error.message);
     if (mayHaveSucceeded(error)) {
-      status.textContent = MAYBE_NOT_SENT;
+      uncertainText = sentText;
+      showForm();
       await reload();
     } else if (error.status === 404 || error.status === 409) {
       reload();
@@ -44,18 +64,21 @@ export function createPostForm({ context, send, reload }) {
     const isCurrent = context.watchVisit();
     const restoreFocus = rememberFocus(button);
     const sentText = input.value;
+    hadFocus = form.contains(document.activeElement);
     pending = true;
     button.disabled = true;
     status.textContent = "";
+    uncertainText = null;
     try {
       await send(sentText);
       if (isCurrent()) showSent(sentText);
     } catch (error) {
-      if (isCurrent()) await showFailure(error);
+      if (isCurrent()) await showFailure(error, sentText);
     }
     if (!isCurrent()) return;
     pending = false;
     button.disabled = false;
+    showForm();
     restoreFocus();
   }
 
@@ -74,15 +97,24 @@ export function createPostForm({ context, send, reload }) {
   });
 
   return {
-    showFor(isPresenter) {
-      form.hidden = isPresenter;
+    // Whether replacing the form would take the focus from it, also while its
+    // disabled button has lost the focus for the length of a post.
+    holdsFocus() {
+      return form.contains(document.activeElement) || (pending && hadFocus && document.activeElement === document.body);
+    },
+    showFor(view) {
+      ({ isPresenter, closed } = view);
+      showForm();
     },
     reset() {
       pending = false;
       button.disabled = false;
       input.value = "";
       status.textContent = "";
+      uncertainText = null;
+      closed = false;
       showLength();
+      showForm();
     },
   };
 }
