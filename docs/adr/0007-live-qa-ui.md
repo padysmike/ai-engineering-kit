@@ -40,7 +40,8 @@ confirmation), `screens/question.js`, `screens/question-list.js` (the list, kept
 `screens/voting.js`, `screens/qr-panel.js` (the presenter's QR code and warning),
 `screens/post-form.js`
 (the participant's question form), `screens/reload.js` (reloading the room after an action, and
-Reload room) and `style.css`.
+Reload room), `screens/live.js` (the live connection and reconnecting), `screens/results.js`
+(waiting until the page shows what an action did) and `style.css`.
 
 `api.js` exports one function per `operationId`. `watchRoom` opens the WebSocket there. The QR
 function does not fetch: it returns the image URL for the `src` of an `<img>`.
@@ -208,8 +209,11 @@ the room (`presenter-lost`, which can also take focus).
   together, sending a connection at most one message per 250 ms.
 - When the connection ends, the page shows "Reconnecting…" (a `role="status"` element) and calls
   `getRoom`. A 404 shows Not found, which also covers a restart and an expired room. Otherwise
-  it connects again, and keeps trying after 1, 2 and 4 seconds, then every 5. The status goes
-  away, and the delay resets, at the first message of a new connection.
+  it connects again. It waits 1 second before the first attempt, then 2 and 4, then 5 before
+  each further one. The status goes away, and the delay resets, at the first message of a new
+  connection.
+- The page counts as live only once the current connection has sent a message. Until then, and
+  while it reconnects, actions follow the rules for a page without a live socket.
 - When the page becomes visible again, a sleeping phone may hold a socket that died silently.
   The page closes the old socket, ignores any later event from it and opens a new one, showing
   "Reconnecting…" until the first message, which is the whole room. If the new connection ends,

@@ -31,6 +31,7 @@ export function createQuestionList({ list, onVote }) {
       const { questions } = room;
       closed = room.closed;
       const focused = document.activeElement;
+      const scrolled = window.scrollY;
       removeAllBut(new Set(questions.map((question) => question.id)));
       questions.forEach((question, position) => {
         const entry = entries.get(question.id) ?? add(question.id);
@@ -41,6 +42,8 @@ export function createQuestionList({ list, onVote }) {
       });
       // Moving an element can drop its focus.
       if (focused !== document.activeElement && list.contains(focused)) focused.focus({ preventScroll: true });
+      // An update must not move the page under the reader's finger.
+      if (window.scrollY !== scrolled) window.scrollTo({ top: scrolled, behavior: "instant" });
     },
     // Whether disabling the buttons would take the focus from one, also while a
     // busy button has lost the focus for the length of a request.

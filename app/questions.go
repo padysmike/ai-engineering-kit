@@ -20,9 +20,18 @@ type question struct {
 	voters map[string]bool
 }
 
-func (q *question) addVote(browserID string) { q.voters[browserID] = true }
+// addVote and removeVote report whether they changed the question.
+func (q *question) addVote(browserID string) bool {
+	had := q.voters[browserID]
+	q.voters[browserID] = true
+	return !had
+}
 
-func (q *question) removeVote(browserID string) { delete(q.voters, browserID) }
+func (q *question) removeVote(browserID string) bool {
+	had := q.voters[browserID]
+	delete(q.voters, browserID)
+	return had
+}
 
 // questionView is a copy of a question as one browser sees it.
 type questionView struct {

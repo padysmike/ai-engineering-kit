@@ -1,10 +1,12 @@
-import { closeRoom, getRoom, getRoomQrCode, postQuestion, takeBackVote, upvoteQuestion } from "../api.js";
+import { closeRoom, getRoom, getRoomQrCode, postQuestion, takeBackVote, upvoteQuestion, watchRoom } from "../api.js";
 import { byTestId, clearError, rememberFocus, showError } from "../dom.js";
 import { createCloseRoom } from "./close-room.js";
+import { createLive } from "./live.js";
 import { createPostForm } from "./post-form.js";
 import { createQrPanel } from "./qr-panel.js";
 import { createQuestionList } from "./question-list.js";
 import { createReload } from "./reload.js";
+import { createResults } from "./results.js";
 import { createVoting } from "./voting.js";
 
 const ROOM_CODE_TEXT = /^[A-Za-z0-9]+$/;
@@ -44,17 +46,30 @@ export function createRoom(context) {
   let shownRoom = null;
 
   const fetchRoom = () => getRoom(requestedCode, device.browserId());
-  const reload = createReload({ context, load: fetchRoom, show: showRoom, gone: showFailure });
+  const live = createLive({
+    open: (handlers) => watchRoom(requestedCode, device.browserId(), handlers),
+    load: fetchRoom,
+    show: showRoom,
+    gone: showFailure,
+    onMessage: () => reload.messageArrived(),
+  });
+  const reload = createReload({ context, load: fetchRoom, show: showRoom, gone: showFailure, live });
+  const results = createResults({ isLive: live.isLive, shownRoom: () => shownRoom, reload: reload.start });
   const postForm = createPostForm({
     context,
     send: (text) => postQuestion(requestedCode, text),
     reload: reload.start,
+    // On a live page the socket brings the new question.
+    showPosted: () => {
+      if (!live.isLive()) reload.start();
+    },
   });
 
   const closing = createCloseRoom({
     context,
     send: () => closeRoom(requestedCode, device.presenterKey(requestedCode)),
     reload: reload.start,
+    shown: results.shown,
     keyRefused,
   });
 
@@ -65,6 +80,7 @@ export function createRoom(context) {
     send: (question) =>
       (question.voted ? takeBackVote : upvoteQuestion)(requestedCode, question.id, device.browserId()),
     reload: reload.start,
+    shown: results.shown,
     setBusy: (id, busy) => questions.setBusy(id, busy),
   });
   const questions = createQuestionList({ list: byTestId("question-list"), onVote: toggleVote });
@@ -80,6 +96,7 @@ export function createRoom(context) {
     closing.showFor({ available: isPresenter && !room.closed });
     qrPanel.showFor(room, isPresenter);
     if (losesFocus) byTestId("closed-notice").focus();
+    results.roomShown(room);
   }
 
   // The stored key is useless, so this browser becomes a participant's.
@@ -102,6 +119,7 @@ export function createRoom(context) {
       history.replaceState(null, "", `#/rooms/${room.code}`);
       requestedCode = room.code;
       showRoom(room);
+      live.start();
     } catch (error) {
       if (!isCurrent()) return;
       showFailure(error);
@@ -111,6 +129,9 @@ export function createRoom(context) {
 
   function showFailure(error) {
     if (error.status === 404) {
+      live.stop();
+      reload.end();
+      results.end();
       device.forgetPresenterKey(requestedCode.toUpperCase());
       clearError();
       showState("notFound");
@@ -126,6 +147,8 @@ export function createRoom(context) {
   return {
     // Forgets everything that belongs to the room shown before.
     leave() {
+      live.stop();
+      results.cancel();
       reload.cancel();
       postForm.reset();
       closing.reset();

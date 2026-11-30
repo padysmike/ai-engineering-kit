@@ -12,7 +12,7 @@ func (a roomAPI) takeBackVote(w http.ResponseWriter, r *http.Request) {
 	a.changeVote(w, r, (*question).removeVote)
 }
 
-func (a roomAPI) changeVote(w http.ResponseWriter, r *http.Request, change func(*question, string)) {
+func (a roomAPI) changeVote(w http.ResponseWriter, r *http.Request, change func(*question, string) bool) {
 	browserID, ok := readBrowserID(w, r)
 	if !ok {
 		return

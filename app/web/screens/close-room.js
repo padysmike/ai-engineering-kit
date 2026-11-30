@@ -2,8 +2,9 @@ import { mayHaveSucceeded } from "../api.js";
 import { byTestId, clearError, showError } from "../dom.js";
 
 // send closes the room shown. reload loads that room again and resolves once it
-// has been loaded. keyRefused is called when the server rejects the stored key.
-export function createCloseRoom({ context, send, reload, keyRefused }) {
+// has been loaded, and shown resolves once the page shows what an accepted
+// action did. keyRefused is called when the server rejects the stored key.
+export function createCloseRoom({ context, send, reload, shown, keyRefused }) {
   const section = document.getElementById("close-room");
   const opener = byTestId("close-button");
   const confirmation = byTestId("close-confirm");
@@ -39,7 +40,7 @@ export function createCloseRoom({ context, send, reload, keyRefused }) {
       await send();
       if (!isCurrent()) return;
       clearError();
-      await reload();
+      await shown((room) => room.closed);
     } catch (error) {
       if (!isCurrent()) return;
       await showFailure(error);
