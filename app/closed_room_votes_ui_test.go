@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 )
@@ -53,8 +54,41 @@ func TestUI_ClosedRoom_VoteButtons_AreDisabledAndStillShowTheVote(t *testing.T) 
 	voter.expectDisabledVote(t, true)
 }
 
+// The final counts must be as readable as the questions, so a disabled vote
+// button must not be faded.
+func TestUI_ClosedRoom_VoteButtons_KeepTheTextColourOfTheQuestions(t *testing.T) {
+	voter, closeRoom := closableVoterInUI(t)
+	postOverHTTP(t, voter.ui, voter.text("room-code"), "Not voted?")
+	voter.reload()
+	voter.clickVote("Why Go?")
+	voter.expectVote(t, "Why Go?", true, "Upvote, 1 vote")
+	closeRoom()
+
+	voter.reload()
+
+	voter.text("closed-notice")
+	colourAndOpacity := func(selector string) string {
+		return voter.read(fmt.Sprintf(`(e => getComputedStyle(e).color + " opacity " + getComputedStyle(e).opacity)(document.querySelector(%q))`, selector))
+	}
+	for _, question := range []string{"Why Go?", "Not voted?"} {
+		want := colourAndOpacity(voter.onQuestion(question, "question-text"))
+		for _, part := range []string{"vote-button", "vote-count"} {
+			if got := colourAndOpacity(voter.onQuestion(question, part)); got != want {
+				t.Errorf("%s, %s: %s, want %s as the question", question, part, got, want)
+			}
+		}
+		if got := voter.voteButton(question, "disabled"); got != "true" {
+			t.Errorf("%s: disabled = %s", question, got)
+		}
+	}
+	if !voter.votePressed("Why Go?") || voter.votePressed("Not voted?") {
+		t.Error("want one pressed and one unpressed vote")
+	}
+}
+
 func TestUI_ClosedRoom_VoteFromAStalePage_EndsDisabledWithTheFocusOnTheNotice(t *testing.T) {
 	voter, closeRoom := closableVoterInUI(t)
+	withoutLiveUpdates(voter, voter.text("room-code"))
 	closeRoom()
 
 	voter.clickVote("Why Go?")
@@ -66,6 +100,7 @@ func TestUI_ClosedRoom_VoteFromAStalePage_EndsDisabledWithTheFocusOnTheNotice(t 
 
 func TestUI_ClosedRoom_ClosingWhileAVoteWaits_MovesTheFocusToTheNotice(t *testing.T) {
 	voter, closeRoom := closableVoterInUI(t)
+	withoutLiveUpdates(voter, voter.text("room-code"))
 	voter.evaluate(slowReloads)
 	voter.clickVote("Why Go?")
 	// The reload starts only after the server has accepted the vote.
@@ -79,6 +114,7 @@ func TestUI_ClosedRoom_ClosingWhileAVoteWaits_MovesTheFocusToTheNotice(t *testin
 
 func TestUI_ClosedRoom_PersonMovedOn_TheFocusStaysWithThem(t *testing.T) {
 	voter, closeRoom := closableVoterInUI(t)
+	withoutLiveUpdates(voter, voter.text("room-code"))
 	closeRoom()
 	voter.evaluate(slowReloads)
 	voter.clickVote("Why Go?")

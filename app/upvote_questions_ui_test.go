@@ -108,7 +108,8 @@ func TestUI_Vote_TappedTwiceWhilePending_SendsOneRequest(t *testing.T) {
 }
 
 func TestUI_Vote_OlderLoadArrivesFirst_BothButtonsWaitForTheLatest(t *testing.T) {
-	_, voter, _ := voterInUI(t, "Older?", "Newer?")
+	_, voter, code := voterInUI(t, "Older?", "Newer?")
+	withoutLiveUpdates(voter, code)
 	voter.evaluate(slowLoads)
 	voter.clickVote("Older?")
 	voter.clickVote("Newer?")

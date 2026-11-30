@@ -13,6 +13,8 @@ li { border-top: 1px solid GrayText; padding-bottom: 0.75rem; }
 .vote { border: 1px solid GrayText; border-radius: 0.25rem; }
 .vote[aria-pressed="true"] { border: 3px solid currentColor; font-weight: bold; }
 .vote[aria-pressed="true"]::before { content: "✓ "; }
+/* The browser fades a disabled button, but the counts must stay readable. */
+.vote:disabled { color: CanvasText; border-style: dashed; }
 .question-text { white-space: pre-wrap; }
 .close-room { margin-top: 2rem; padding-top: 1rem; border-top: 2px solid GrayText; }
 .close-room button { margin-right: 0.5rem; }
