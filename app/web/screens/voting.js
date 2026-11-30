@@ -2,8 +2,9 @@ import { mayHaveSucceeded } from "../api.js";
 import { clearError, rememberFocus, showError } from "../dom.js";
 
 // send changes this browser's vote on a question. reload loads the room again
-// and resolves once it is shown.
-export function createVoting({ context, send, reload, setBusy }) {
+// and resolves once it has been loaded. shown resolves once the page shows what
+// an accepted action did.
+export function createVoting({ context, send, reload, shown, setBusy }) {
   // Returns once the button may be used again.
   async function showFailure(error) {
     showError(error.message);
@@ -14,13 +15,15 @@ export function createVoting({ context, send, reload, setBusy }) {
   return async function toggleVote(question, button) {
     const isCurrent = context.watchVisit();
     const restoreFocus = rememberFocus(button);
+    const wanted = !question.voted;
+    const hasResult = (room) => room.questions.every((each) => each.id !== question.id || each.voted === wanted);
     setBusy(question.id, true);
     try {
       await send(question);
       if (!isCurrent()) return;
       clearError();
       // Until the room shows the result, a second tap would repeat the first.
-      await reload();
+      await shown(hasResult);
     } catch (error) {
       if (!isCurrent()) return;
       await showFailure(error);

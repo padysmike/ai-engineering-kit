@@ -73,3 +73,20 @@ export const upvoteQuestion = (code, questionId, browserId) =>
 
 export const takeBackVote = (code, questionId, browserId) =>
   request("DELETE", votePath(code, questionId), { headers: { "X-Browser-Id": browserId } });
+
+// Opens the socket that sends the room at once and after every change. onEnd is
+// called when the connection ends by itself; after close() nothing is called.
+// The browser id goes in the first message, never in the address.
+export function watchRoom(code, browserId, { onRoom, onEnd }) {
+  const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+  const socket = new WebSocket(`${scheme}//${location.host}/api/rooms/${encodeURIComponent(code)}/updates`);
+  socket.onopen = () => socket.send(JSON.stringify({ browserId }));
+  socket.onmessage = (event) => onRoom(JSON.parse(event.data));
+  socket.onclose = () => onEnd();
+  return {
+    close() {
+      socket.onopen = socket.onmessage = socket.onclose = null;
+      socket.close();
+    },
+  };
+}

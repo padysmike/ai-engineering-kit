@@ -7,8 +7,9 @@ const MAYBE_NOT_SENT = "Your question may not have been sent.";
 const CHECK_BEFORE_RESENDING = " Check the list before you send it again.";
 
 // send posts a text to the room shown. reload loads that room again and
-// resolves once it has been loaded.
-export function createPostForm({ context, send, reload }) {
+// resolves once it has been loaded. showPosted sees to it that a posted
+// question appears.
+export function createPostForm({ context, send, reload, showPosted }) {
   const form = document.getElementById("post-form");
   const input = byTestId("question-input");
   const button = byTestId("post-button");
@@ -45,7 +46,7 @@ export function createPostForm({ context, send, reload }) {
     showLength();
     status.textContent = SENT;
     clearError();
-    reload();
+    showPosted();
   }
 
   // Returns once the form may be used again.

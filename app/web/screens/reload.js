@@ -1,8 +1,9 @@
 import { clearError, showError, byTestId, rememberFocus } from "../dom.js";
 
 // Loads the shown room again after an action, behind what the person sees.
-// load asks the server, show draws a room and gone draws Not found.
-export function createReload({ context, load, show, gone }) {
+// load asks the server, show draws a room and gone draws Not found. live tells
+// whether the socket keeps the room current and how many messages it has sent.
+export function createReload({ context, load, show, gone, live }) {
   const button = byTestId("reload-room-button");
   let latest = 0;
   let waiting = [];
@@ -16,13 +17,16 @@ export function createReload({ context, load, show, gone }) {
   async function ask() {
     const isCurrent = context.watchVisit();
     const asked = ++latest;
+    const messagesBefore = live.messageCount();
     try {
       const room = await load();
       if (!isCurrent()) return false;
       // An older answer must not replace newer data. It also lacks what a later
       // action did, so only the latest one ends the wait.
       if (asked !== latest) return false;
-      show(room);
+      // A socket message that came after the request is newer than its answer.
+      // The load succeeded all the same, so it ends the wait.
+      if (!live.isLive() || live.messageCount() === messagesBefore) show(room);
     } catch (error) {
       if (!isCurrent()) return false;
       if (error.status !== 404) {
@@ -56,6 +60,11 @@ export function createReload({ context, load, show, gone }) {
         waiting.push(resolve);
         ask();
       });
+    },
+    // A socket message shows the room too, so after a failed load it ends the
+    // wait that only Reload room could end.
+    messageArrived() {
+      if (!button.hidden) finishWaiting();
     },
     cancel() {
       waiting = [];
