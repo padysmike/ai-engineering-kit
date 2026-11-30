@@ -33,7 +33,8 @@ still works on day 29, it is gone at day 30, and activity does not extend it. A 
   posting a question over a cap is refused with a clear message, and nothing already stored
   changes. A closed room counts until it expires. An expired room no longer counts, whether or
   not it has been removed yet. Checking a cap and adding to what it counts happen as one
-  operation. The reason: opening a room needs no account, all data is in memory, and a server
+  operation. The two numbers are settings of the room store: production uses these, and tests may
+  lower them. The reason: opening a room needs no account, all data is in memory, and a server
   that runs out of memory crashes, which would wipe every room, including one in use.
 - The current time comes from a clock passed into the server. Production passes `time.Now`; tests
   pass a clock they can move. Code that handles rooms never reads the time directly. `newServer()` keeps

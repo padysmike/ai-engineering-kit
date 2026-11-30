@@ -49,6 +49,9 @@ type roomStore struct {
 	rooms   map[string]*storedRoom
 	newCode func() string
 	now     func() time.Time
+	// The caps. Tests lower them before they fill the store.
+	maxRooms     int
+	maxQuestions int
 }
 
 func newRoomStore() *roomStore {
@@ -56,16 +59,39 @@ func newRoomStore() *roomStore {
 }
 
 func newRoomStoreWithClock(now func() time.Time) *roomStore {
-	return &roomStore{rooms: map[string]*storedRoom{}, newCode: randomRoomCode, now: now}
+	return &roomStore{
+		rooms: map[string]*storedRoom{}, newCode: randomRoomCode, now: now,
+		maxRooms: defaultMaxRooms, maxQuestions: defaultMaxQuestions,
+	}
 }
 
 func randomRoomCode() string {
 	return rand.Text()[:roomCodeLength]
 }
 
-func (s *roomStore) open() room {
+// openWithinCap opens a room, unless the server keeps as many as it may.
+func (s *roomStore) openWithinCap() (room, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.keptRooms() >= s.maxRooms {
+		return room{}, errServerFull
+	}
+	return s.add(), nil
+}
+
+// open is openWithinCap for a caller that knows there is space, such as a test.
+// The API uses openWithinCap. A full server makes open panic, so that such a
+// caller does not go on with a room that does not exist.
+func (s *roomStore) open() room {
+	opened, err := s.openWithinCap()
+	if err != nil {
+		panic("open: the server is full; use openWithinCap")
+	}
+	return opened
+}
+
+// add stores a new room. The caller holds mu.
+func (s *roomStore) add() room {
 	code := s.newCode()
 	for s.isTaken(code) {
 		code = s.newCode()
@@ -148,8 +174,11 @@ func (s *roomStore) addQuestion(code, text string) (questionView, error) {
 	if !ok {
 		return questionView{}, errRoomNotFound
 	}
-	if found.closed {
+	switch {
+	case found.closed:
 		return questionView{}, errRoomClosed
+	case len(found.questions) >= s.maxQuestions:
+		return questionView{}, errRoomFull
 	}
 	added := &question{id: strconv.Itoa(len(found.questions) + 1), text: text, voters: map[string]bool{}}
 	found.questions = append(found.questions, added)

@@ -9,6 +9,8 @@ import (
 const (
 	roomClosedMessage       = "The room is closed"
 	questionAnsweredMessage = "The question is answered"
+	serverFullMessage       = "No more rooms can be opened right now. Try again later."
+	roomFullMessage         = "This room is full and cannot take more questions"
 )
 
 var roomRefusals = []struct {
@@ -22,6 +24,8 @@ var roomRefusals = []struct {
 	{errPresenterKeyWrong, http.StatusForbidden, onlyPresenterMessage},
 	{errRoomClosed, http.StatusConflict, roomClosedMessage},
 	{errQuestionAnswered, http.StatusConflict, questionAnsweredMessage},
+	{errServerFull, http.StatusConflict, serverFullMessage},
+	{errRoomFull, http.StatusConflict, roomFullMessage},
 }
 
 // refuseRoomError answers the refusal that belongs to an error of the room store.
