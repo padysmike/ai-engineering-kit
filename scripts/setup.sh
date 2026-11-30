@@ -214,15 +214,6 @@ tokens() {
   token gate
 }
 
-check_image() {
-  step "Container image the gate runs checks in"
-  if docker image inspect "$IMAGE" > /dev/null 2>&1; then ok "image $IMAGE exists"; return; fi
-  todo "image $IMAGE is missing"
-  checking && return
-  docker build -t "$IMAGE" -f gate/checks.Dockerfile gate
-  ok "built $IMAGE"
-}
-
 agent_location() {
   step "Where your agent runs"
   local config="$STATE/config"
@@ -255,21 +246,39 @@ agent_location() {
 }
 
 gate() {
-  step "The gate (runs on this machine, from its own checkout)"
+  step "The gate and its check image (run on this machine, built from main)"
   local checkout="$STATE/checkout"
   if checking; then
     if [ -x "$STATE/start-gate.sh" ]; then ok "gate installed in $STATE"; else todo "gate not installed"; fi
     return
   fi
   [ -d "$checkout/.git" ] || gh repo clone "$SLUG" "$checkout" -- -q
-  git -C "$checkout" fetch -q origin
-  git -C "$checkout" checkout -q --detach "origin/$BRANCH"
-  (cd "$checkout" && go build -o "$STATE/gate" ./gate)
   [ -s "$SECRETS/gate-mcp-token" ] || (umask 077; od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$SECRETS/gate-mcp-token")
   cat > "$STATE/start-gate.sh" << EOF
 #!/bin/sh
 # Starts the merge gate for $SLUG. Leave it running; stop it with Ctrl-C.
+# First it rebuilds the gate and its check image ($IMAGE) when main has changed since the last build.
+# --update only rebuilds, it does not start the gate.
 set -eu
+checkout="$checkout"
+update() {
+  git -C "\$checkout" fetch -q origin main || return 1
+  want=\$(git -C "\$checkout" rev-parse origin/main) || return 1
+  if [ "\$(cat "$STATE/built" 2> /dev/null)" = "\$want" ] && docker image inspect $IMAGE > /dev/null 2>&1; then
+    return 0
+  fi
+  echo "building the gate and its check image from main: \$(git -C "\$checkout" log -1 --format='%h %s' "\$want")"
+  git -C "\$checkout" checkout -q --detach "\$want" &&
+    (cd "\$checkout" && go build -o "$STATE/gate.new" ./gate) &&
+    docker build -q -t $IMAGE -f "\$checkout/gate/checks.Dockerfile" "\$checkout/gate" > /dev/null &&
+    mv "$STATE/gate.new" "$STATE/gate" &&
+    echo "\$want" > "$STATE/built"
+}
+if ! update; then
+  [ -x "$STATE/gate" ] || { echo "could not build the gate from main"; exit 1; }
+  echo "warning: could not update the gate from main; starting the one built before"
+fi
+[ "\${1:-}" = --update ] && exit 0
 base=\$(gh api repos/$SLUG -q .default_branch)
 GATE_GITHUB_TOKEN=\$(cat "$SECRETS/gate-github-token")
 GATE_MCP_TOKEN=\$(cat "$SECRETS/gate-mcp-token")
@@ -293,7 +302,8 @@ export GITHUB_TOKEN GH_TOKEN
 exec "\$@"
 EOF
   chmod 700 "$STATE"/*.sh
-  ok "gate built from $BRANCH into $STATE"
+  "$STATE/start-gate.sh" --update
+  ok "gate installed in $STATE; start-gate.sh rebuilds it whenever main changes"
 }
 
 add_tracker() { # add_tracker NAME URL
@@ -355,7 +365,6 @@ own_repository
 project_branch
 ruleset
 tokens
-check_image
 agent_location
 gate
 mcp_clients
