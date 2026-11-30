@@ -79,7 +79,7 @@ that emoji's `reacted` is true and `reactToQuestion` otherwise. `api.js` URL-enc
 |---|---|
 | Loading | "Loading room…" |
 | Load failed (network, or a refusal other than 404) | the message in the error element, the lasting text "The room could not be loaded." and a Retry button. After a Retry that fails, the focus returns to it |
-| Not found (404, or at once and without a request for a code with anything but letters and digits) | "This room does not exist", then "The code may be wrong, or the room was deleted. Rooms are deleted after 30 days and when the server restarts." and a button to Home that focuses the code field. No questions or room actions |
+| Not found (404, or at once and without a request for a code with anything but letters and digits) | "This room does not exist", then "The code may be wrong, or the room was deleted. Rooms are deleted after 30 days and when the server restarts." and a button to Home that focuses the code field. No questions or room actions. A participant whose room disappeared while it was open still sees `post-status` and any unsent text there |
 | Empty, open | participant: "No questions yet. Ask the first one." Presenter: "No questions yet. Share the QR code or the room code." |
 | Empty, closed | "No questions were asked in this room." No invitation |
 | Closed | a lasting text notice, "This room is closed. You can still read the questions." Counts stay readable; vote and reaction buttons are disabled |

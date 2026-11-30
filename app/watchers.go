@@ -1,7 +1,8 @@
 package main
 
 // A watcher is signalled through a channel with room for one signal: a watcher
-// that has not looked yet learns of all later changes from the same signal.
+// that has not looked yet learns of all later changes from the same signal. The
+// channel is closed when the room is removed.
 
 // watch subscribes to the changes of a room. The returned function ends the
 // subscription.

@@ -25,6 +25,10 @@ still works on day 29, it is gone at day 30, and activity does not extend it. A 
   yet. The server also removes expired rooms from memory regularly, so their data is deleted even
   if nobody asks for them again. The first ticket that implements expiry sets the interval, and
   says how an open WebSocket connection to an expired room ends.
+- Expired rooms are removed every minute. Removing a room ends its WebSocket connections with
+  close status 1000 and the reason "This room does not exist". The page then calls `getRoom`, as
+  after any close, gets 404 and shows Not found. An action on an expired room is refused at
+  once, but an open page that nobody touches can show the room for up to a minute longer.
 - A server holds at most 100 open rooms, and a room at most 500 questions. Opening a room or
   posting a question over a cap is refused with a clear message, and nothing already stored
   changes. A closed room counts until it expires. An expired room no longer counts, whether or

@@ -14,8 +14,12 @@ func newServer() http.Handler {
 }
 
 func newServerWithPublicURL(publicURL string) http.Handler {
+	return newServerFor(newRoomStore(), publicURL)
+}
+
+func newServerFor(rooms *roomStore, publicURL string) http.Handler {
 	mux := http.NewServeMux()
-	roomAPI{rooms: newRoomStore(), publicURL: publicURL}.register(mux)
+	roomAPI{rooms: rooms, publicURL: publicURL}.register(mux)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))

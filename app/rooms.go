@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 const roomCodeLength = 6
@@ -30,6 +31,7 @@ type room struct {
 
 type storedRoom struct {
 	room
+	openedAt  time.Time
 	questions []*question
 	watchers  map[chan struct{}]bool
 }
@@ -46,10 +48,15 @@ type roomStore struct {
 	mu      sync.Mutex
 	rooms   map[string]*storedRoom
 	newCode func() string
+	now     func() time.Time
 }
 
 func newRoomStore() *roomStore {
-	return &roomStore{rooms: map[string]*storedRoom{}, newCode: randomRoomCode}
+	return newRoomStoreWithClock(time.Now)
+}
+
+func newRoomStoreWithClock(now func() time.Time) *roomStore {
+	return &roomStore{rooms: map[string]*storedRoom{}, newCode: randomRoomCode, now: now}
 }
 
 func randomRoomCode() string {
@@ -63,20 +70,26 @@ func (s *roomStore) open() room {
 	for s.isTaken(code) {
 		code = s.newCode()
 	}
+	// The code may be that of an expired room that has not been removed yet.
+	s.remove(code)
 	opened := room{code: code, presenterKey: rand.Text()}
-	s.rooms[code] = &storedRoom{room: opened, watchers: map[chan struct{}]bool{}}
+	s.rooms[code] = &storedRoom{room: opened, openedAt: s.now(), watchers: map[chan struct{}]bool{}}
 	return opened
 }
 
 func (s *roomStore) isTaken(code string) bool {
-	_, taken := s.rooms[code]
+	_, taken := s.lookUp(code)
 	return taken
 }
 
-// lookUp finds a room by its code, written in either case. The caller holds mu.
+// lookUp finds a room that has not expired by its code, written in either
+// case. The caller holds mu.
 func (s *roomStore) lookUp(code string) (*storedRoom, bool) {
 	found, ok := s.rooms[strings.ToUpper(code)]
-	return found, ok
+	if !ok || s.expired(found) {
+		return nil, false
+	}
+	return found, true
 }
 
 func (s *roomStore) find(code string) (room, bool) {

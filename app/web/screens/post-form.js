@@ -15,10 +15,15 @@ export function createPostForm({ context, send, reload, showPosted }) {
   const button = byTestId("post-button");
   const status = byTestId("post-status");
   const replacement = byTestId("form-closed");
+  const unsent = document.getElementById("unsent");
+  const notFound = byTestId("room-not-found");
+  // Where the status and the unsent text stand while the room exists.
+  const emptyState = byTestId("empty-state");
   let pending = false;
   let hadFocus = false;
   let isPresenter = false;
   let closed = false;
+  let gone = false;
   // The text of the last post whose fate the page cannot know, or null.
   let uncertainText = null;
 
@@ -28,14 +33,15 @@ export function createPostForm({ context, send, reload, showPosted }) {
     if (status.textContent !== text) status.textContent = text;
   }
 
-  // A closed room replaces the form and keeps what was not sent. While a post
-  // is pending, the page does not know yet whether its text was sent.
+  // A room that is closed or gone replaces the form and keeps what was not
+  // sent. While a post is pending, the page does not know yet whether its text
+  // was sent.
   function showForm() {
-    const replaced = closed && !isPresenter;
-    form.hidden = isPresenter || closed;
-    replacement.hidden = !replaced;
+    const replaced = (closed || gone) && !isPresenter;
+    form.hidden = isPresenter || closed || gone;
+    replacement.hidden = !replaced || gone;
     if (uncertainText !== null) say(replaced ? MAYBE_NOT_SENT : MAYBE_NOT_SENT + CHECK_BEFORE_RESENDING);
-    document.getElementById("unsent").hidden = !replaced || pending || input.value.trim() === "";
+    unsent.hidden = !replaced || pending || input.value.trim() === "";
     document.getElementById("unsent-heading").hidden = input.value === uncertainText;
     byTestId("unsent-draft").textContent = input.value;
   }
@@ -113,6 +119,12 @@ export function createPostForm({ context, send, reload, showPosted }) {
       ({ isPresenter, closed } = view);
       showForm();
     },
+    // Not found hides the room, so what was not sent moves there.
+    roomGone() {
+      if (!gone) notFound.append(status, unsent);
+      gone = true;
+      showForm();
+    },
     reset() {
       pending = false;
       button.disabled = false;
@@ -120,6 +132,8 @@ export function createPostForm({ context, send, reload, showPosted }) {
       status.textContent = "";
       uncertainText = null;
       closed = false;
+      if (gone) emptyState.before(status, unsent);
+      gone = false;
       showLength();
       showForm();
     },
