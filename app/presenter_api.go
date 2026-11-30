@@ -15,6 +15,15 @@ func (a roomAPI) closeRoom(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (a roomAPI) markQuestionAnswered(w http.ResponseWriter, r *http.Request) {
+	err := a.rooms.markAnswered(r.PathValue("code"), r.PathValue("questionId"), bearerToken(r))
+	if err != nil {
+		refuseRoomError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // bearerToken is the token of the Authorization header, or "" without one.
 func bearerToken(r *http.Request) string {
 	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")

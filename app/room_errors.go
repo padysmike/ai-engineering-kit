@@ -6,7 +6,10 @@ import (
 	"net/http"
 )
 
-const roomClosedMessage = "The room is closed"
+const (
+	roomClosedMessage       = "The room is closed"
+	questionAnsweredMessage = "The question is answered"
+)
 
 var roomRefusals = []struct {
 	err     error
@@ -18,6 +21,7 @@ var roomRefusals = []struct {
 	{errPresenterKeyUnset, http.StatusUnauthorized, onlyPresenterMessage},
 	{errPresenterKeyWrong, http.StatusForbidden, onlyPresenterMessage},
 	{errRoomClosed, http.StatusConflict, roomClosedMessage},
+	{errQuestionAnswered, http.StatusConflict, questionAnsweredMessage},
 }
 
 // refuseRoomError answers the refusal that belongs to an error of the room store.

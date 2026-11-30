@@ -1,7 +1,18 @@
-import { closeRoom, getRoom, getRoomQrCode, postQuestion, takeBackVote, upvoteQuestion, watchRoom } from "../api.js";
+import {
+  closeRoom,
+  getRoom,
+  getRoomQrCode,
+  markQuestionAnswered,
+  postQuestion,
+  takeBackVote,
+  upvoteQuestion,
+  watchRoom,
+} from "../api.js";
 import { byTestId, clearError, rememberFocus, showError } from "../dom.js";
+import { createAnswering } from "./answering.js";
 import { createCloseRoom } from "./close-room.js";
 import { createLive } from "./live.js";
+import { createConfirmations } from "./confirmations.js";
 import { createPostForm } from "./post-form.js";
 import { createQrPanel } from "./qr-panel.js";
 import { createQuestionList } from "./question-list.js";
@@ -65,12 +76,21 @@ export function createRoom(context) {
     },
   });
 
+  const confirmations = createConfirmations();
+  const presenterAction = { context, reload: reload.start, shown: results.shown, keyRefused };
+  const presenterKey = () => device.presenterKey(requestedCode);
   const closing = createCloseRoom({
-    context,
-    send: () => closeRoom(requestedCode, device.presenterKey(requestedCode)),
-    reload: reload.start,
-    shown: results.shown,
-    keyRefused,
+    confirmations,
+    action: {
+      ...presenterAction,
+      send: () => closeRoom(requestedCode, presenterKey()),
+      hasResult: (room) => room.closed,
+    },
+  });
+  const createAnswerRow = createAnswering({
+    confirmations,
+    send: (id) => markQuestionAnswered(requestedCode, id, presenterKey()),
+    action: presenterAction,
   });
 
   const qrPanel = createQrPanel({ imageUrl: getRoomQrCode });
@@ -83,15 +103,15 @@ export function createRoom(context) {
     shown: results.shown,
     setBusy: (id, busy) => questions.setBusy(id, busy),
   });
-  const questions = createQuestionList({ list: byTestId("question-list"), onVote: toggleVote });
+  const questions = createQuestionList({ list: byTestId("question-list"), onVote: toggleVote, createAnswerRow });
 
   function showRoom(room) {
-    const losesFocus = room.closed && (closing.holdsFocus() || postForm.holdsFocus() || questions.holdsFocus());
+    const losesFocus = room.closed && (closing.holdsFocus() || postForm.holdsFocus() || questions.holdsVoteFocus());
     const isPresenter = device.presenterKey(room.code) !== null;
     shownRoom = room;
     render(room, isPresenter);
     // After render: only a shown list can take the focus back.
-    questions.update(room);
+    questions.update(room, isPresenter);
     postForm.showFor({ isPresenter, closed: room.closed });
     closing.showFor({ available: isPresenter && !room.closed });
     qrPanel.showFor(room, isPresenter);
@@ -101,7 +121,7 @@ export function createRoom(context) {
 
   // The stored key is useless, so this browser becomes a participant's.
   function keyRefused() {
-    const losesFocus = closing.holdsFocus();
+    const losesFocus = closing.holdsFocus() || questions.holdsPresenterFocus();
     device.forgetPresenterKey(requestedCode);
     showRoom(shownRoom);
     byTestId("presenter-lost").hidden = false;

@@ -15,9 +15,10 @@ const (
 var reactionEmojis = []string{"👍", "❤️", "😂", "🤔", "👏"}
 
 type question struct {
-	id     string
-	text   string
-	voters map[string]bool
+	id       string
+	text     string
+	voters   map[string]bool
+	answered bool
 }
 
 // addVote and removeVote report whether they changed the question.
@@ -35,14 +36,15 @@ func (q *question) removeVote(browserID string) bool {
 
 // questionView is a copy of a question as one browser sees it.
 type questionView struct {
-	id    string
-	text  string
-	votes int
-	voted bool
+	id       string
+	text     string
+	votes    int
+	voted    bool
+	answered bool
 }
 
 func (q *question) viewFor(browserID string) questionView {
-	return questionView{id: q.id, text: q.text, votes: len(q.voters), voted: q.voters[browserID]}
+	return questionView{id: q.id, text: q.text, votes: len(q.voters), voted: q.voters[browserID], answered: q.answered}
 }
 
 type newQuestionRequest struct {
@@ -69,7 +71,9 @@ func newQuestionResponse(q questionView) questionResponse {
 	for i, emoji := range reactionEmojis {
 		reactions[i] = reactionResponse{Emoji: emoji}
 	}
-	return questionResponse{ID: q.id, Text: q.text, Votes: q.votes, Voted: q.voted, Reactions: reactions}
+	return questionResponse{
+		ID: q.id, Text: q.text, Votes: q.votes, Voted: q.voted, Answered: q.answered, Reactions: reactions,
+	}
 }
 
 func questionResponses(questions []questionView) []questionResponse {

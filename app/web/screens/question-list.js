@@ -1,14 +1,25 @@
 import { createQuestionItem, fillQuestionItem } from "./question.js";
 
+// Whether a busy vote button had the focus, which it lost by being disabled.
+const awaitsFocus = (entry) => document.activeElement === document.body && Boolean(entry.busy && entry.hadFocus);
+
+const presenterHolds = (entry) => Boolean(entry.answer?.confirmation.holdsFocus());
+
+// Whether the focus is on this question or on its way back to one of its controls.
+const holdsAnyFocus = (entry) =>
+  entry.item.contains(document.activeElement) || awaitsFocus(entry) || presenterHolds(entry);
+
 // The list in the server's order. It keeps each question's elements by id, so an
 // update leaves the focus where it is. onVote gets the question as last shown.
-export function createQuestionList({ list, onVote }) {
+// createAnswerRow builds the presenter's control of one question.
+export function createQuestionList({ list, onVote, createAnswerRow }) {
   const entries = new Map();
   let closed = false;
 
-  // The votes of a closed room are frozen, also after a request has ended.
+  // The votes of an answered question and of a closed room are frozen, also
+  // after a request has ended.
   function setDisabled(entry) {
-    entry.vote.disabled = closed || Boolean(entry.busy);
+    entry.vote.disabled = closed || Boolean(entry.question?.answered) || Boolean(entry.busy);
   }
 
   function add(id) {
@@ -18,38 +29,76 @@ export function createQuestionList({ list, onVote }) {
     return entry;
   }
 
+  function removeAnswerRow(entry) {
+    if (!entry.answer) return;
+    entry.answer.confirmation.remove();
+    entry.answer.element.remove();
+    entry.answer = null;
+  }
+
+  function showAnswerRow(entry, wanted) {
+    if (!wanted) {
+      removeAnswerRow(entry);
+    } else if (!entry.answer) {
+      entry.answer = createAnswerRow(entry.question.id);
+      entry.item.append(entry.answer.element);
+    }
+  }
+
   function removeAllBut(ids) {
     for (const [id, entry] of entries) {
       if (ids.has(id)) continue;
+      removeAnswerRow(entry);
       entry.item.remove();
       entries.delete(id);
     }
   }
 
+  // The question that is about to be shown as answered while it has the focus.
+  function answeredWithFocus(questions) {
+    const found = questions.find((question) => {
+      const entry = entries.get(question.id);
+      return question.answered && entry && !entry.question.answered && holdsAnyFocus(entry);
+    });
+    return found && entries.get(found.id);
+  }
+
+  function place(question, position, isPresenter) {
+    const entry = entries.get(question.id) ?? add(question.id);
+    entry.question = question;
+    fillQuestionItem(entry, question);
+    setDisabled(entry);
+    showAnswerRow(entry, isPresenter && !question.answered);
+    if (list.children[position] !== entry.item) list.insertBefore(entry.item, list.children[position] ?? null);
+  }
+
+  // A control of an answered question is gone or disabled for good, so its focus
+  // moves to the question. Any other focus stays, though moving an element can
+  // drop it.
+  function keepFocus(answered, focused) {
+    if (answered) answered.item.focus({ preventScroll: true });
+    else if (focused !== document.activeElement && list.contains(focused)) focused.focus({ preventScroll: true });
+  }
+
   return {
-    update(room) {
+    update(room, isPresenter) {
       const { questions } = room;
       closed = room.closed;
       const focused = document.activeElement;
       const scrolled = window.scrollY;
+      const answered = answeredWithFocus(questions);
       removeAllBut(new Set(questions.map((question) => question.id)));
-      questions.forEach((question, position) => {
-        const entry = entries.get(question.id) ?? add(question.id);
-        entry.question = question;
-        fillQuestionItem(entry, question);
-        setDisabled(entry);
-        if (list.children[position] !== entry.item) list.insertBefore(entry.item, list.children[position] ?? null);
-      });
-      // Moving an element can drop its focus.
-      if (focused !== document.activeElement && list.contains(focused)) focused.focus({ preventScroll: true });
+      questions.forEach((question, position) => place(question, position, isPresenter));
+      keepFocus(answered, focused);
       // An update must not move the page under the reader's finger.
       if (window.scrollY !== scrolled) window.scrollTo({ top: scrolled, behavior: "instant" });
     },
-    // Whether disabling the buttons would take the focus from one, also while a
-    // busy button has lost the focus for the length of a request.
-    holdsFocus() {
-      if (list.contains(document.activeElement)) return true;
-      return document.activeElement === document.body && [...entries.values()].some((entry) => entry.busy && entry.hadFocus);
+    // Whether disabling the vote buttons would take the focus from one.
+    holdsVoteFocus() {
+      return [...entries.values()].some((entry) => entry.vote === document.activeElement || awaitsFocus(entry));
+    },
+    holdsPresenterFocus() {
+      return [...entries.values()].some(presenterHolds);
     },
     // A busy question's button stays disabled, also when the list is updated.
     setBusy(id, busy) {

@@ -43,6 +43,7 @@ func (a roomAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/rooms/{code}/qr", a.getRoomQrCode)
 	mux.HandleFunc("POST /api/rooms/{code}/questions", a.postQuestion)
 	mux.HandleFunc("PUT /api/rooms/{code}/closed", a.closeRoom)
+	mux.HandleFunc("PUT /api/rooms/{code}/questions/{questionId}/answered", a.markQuestionAnswered)
 	mux.HandleFunc("PUT /api/rooms/{code}/questions/{questionId}/vote", a.upvoteQuestion)
 	mux.HandleFunc("DELETE /api/rooms/{code}/questions/{questionId}/vote", a.takeBackVote)
 	mux.HandleFunc("GET /api/rooms/{code}/updates", a.watchRoom)
