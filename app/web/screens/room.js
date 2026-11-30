@@ -181,6 +181,7 @@ export function createRoom(context) {
       device.forgetPresenterKey(requestedCode.toUpperCase());
       clearError();
       showState("notFound");
+      postForm.roomGone();
       return;
     }
     showError(error.message);

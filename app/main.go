@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
@@ -27,5 +28,10 @@ func configuredServer(getenv func(string) string) (*http.Server, error) {
 	if addr == "" {
 		addr = ":8080"
 	}
-	return &http.Server{Addr: addr, Handler: newServerWithPublicURL(publicURL), ReadHeaderTimeout: headerReadTimeout}, nil
+	rooms := newRoomStore()
+	server := &http.Server{Addr: addr, Handler: newServerFor(rooms, publicURL), ReadHeaderTimeout: headerReadTimeout}
+	cleanup, stopCleanup := context.WithCancel(context.Background())
+	server.RegisterOnShutdown(stopCleanup)
+	go rooms.removeExpiredEvery(cleanup, cleanupInterval)
+	return server, nil
 }

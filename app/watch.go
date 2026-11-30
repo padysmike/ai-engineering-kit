@@ -38,16 +38,26 @@ func (a roomAPI) watchRoom(w http.ResponseWriter, r *http.Request) {
 	// Subscribed before the first view is taken, so no change is missed.
 	changed, unsubscribe, ok := a.rooms.watch(code)
 	if !ok {
+		closeForMissingRoom(conn)
 		return
 	}
 	defer unsubscribe()
 	// The client sends nothing else: more data ends the connection.
 	ctx := conn.CloseRead(r.Context())
 	go keepAlive(ctx, conn)
-	// It ends only when the connection does, which needs no report.
-	_ = sendOnChange(ctx, changed, sendInterval, func() error {
+	err = sendOnChange(ctx, changed, sendInterval, func() error {
 		return a.sendRoom(ctx, conn, r, code, browserID)
 	})
+	// Any other end is the connection's own, which needs no report.
+	if errors.Is(err, errRoomNotFound) {
+		closeForMissingRoom(conn)
+	}
+}
+
+// closeForMissingRoom ends a connection to a room that has expired. A client
+// that cannot be told is one that has already gone.
+func closeForMissingRoom(conn *websocket.Conn) {
+	_ = conn.Close(websocket.StatusNormalClosure, roomNotFoundMessage)
 }
 
 // readWatchRequest reads the first message of a client, which holds its browser
@@ -97,7 +107,8 @@ func (a roomAPI) sendRoom(ctx context.Context, conn *websocket.Conn, r *http.Req
 
 // sendOnChange sends at once and then after changes, leaving at least interval
 // between the end of one send and the start of the next. Changes that come
-// sooner are merged into the next send. It returns when ctx ends or send fails.
+// sooner are merged into the next send. It returns when ctx ends or send fails,
+// and with errRoomNotFound when changed is closed.
 func sendOnChange(ctx context.Context, changed <-chan struct{}, interval time.Duration, send func() error) error {
 	for {
 		if err := send(); err != nil {
@@ -107,7 +118,10 @@ func sendOnChange(ctx context.Context, changed <-chan struct{}, interval time.Du
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-changed:
+		case _, open := <-changed:
+			if !open {
+				return errRoomNotFound
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -116,7 +130,10 @@ func sendOnChange(ctx context.Context, changed <-chan struct{}, interval time.Du
 		}
 		// The next send shows every change signalled so far.
 		select {
-		case <-changed:
+		case _, open := <-changed:
+			if !open {
+				return errRoomNotFound
+			}
 		default:
 		}
 	}
