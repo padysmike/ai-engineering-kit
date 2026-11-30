@@ -16,6 +16,10 @@ li { border-top: 1px solid GrayText; padding-bottom: 0.75rem; }
 /* The browser fades a disabled button, but the counts must stay readable. */
 .vote:disabled { color: CanvasText; border-style: dashed; }
 .question-text { white-space: pre-wrap; }
+.room-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+/* The image has 512 pixels. Shown at half or full size, every module of the
+   code keeps the same width. */
+#qr-panel img { display: block; width: 256px; height: 256px; padding: 0.5rem; background: #fff; image-rendering: pixelated; }
 .close-room { margin-top: 2rem; padding-top: 1rem; border-top: 2px solid GrayText; }
 .close-room button { margin-right: 0.5rem; }
 .service { margin-top: 3rem; font-size: 0.875rem; }
@@ -30,4 +34,15 @@ li { border-top: 1px solid GrayText; padding-bottom: 0.75rem; }
 @media (min-width: 60rem) {
   .room-code { font-size: 3rem; }
   .question-text { font-size: 1.25rem; }
+  /* The presenter's code and QR code stay beside the list while it scrolls. */
+  main:has(#qr-panel:not([hidden])) { max-width: 72rem; }
+  .room-columns { display: flex; align-items: flex-start; gap: 2rem; }
+  .room-main { flex: 1; min-width: 0; }
+  #qr-panel { order: 1; position: sticky; top: 7rem; width: 17rem; flex: none; }
+}
+/* The large code also needs the height, or its lower part would be off the
+   screen. */
+@media (min-width: 80rem) and (min-height: 45rem) {
+  #qr-panel { width: 33rem; }
+  #qr-panel img { width: 512px; height: 512px; }
 }

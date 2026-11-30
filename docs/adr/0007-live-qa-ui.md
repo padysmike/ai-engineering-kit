@@ -37,7 +37,8 @@ phone during a talk, and the presenter's page is on a projector.
 Files: `app.js` (start, routing, storage), `api.js`, `dom.js` (shared element, focus and error
 helpers), `screens/home.js`, `screens/room.js`, `screens/close-room.js` (closing the room and its
 confirmation), `screens/question.js`, `screens/question-list.js` (the list, kept by question id),
-`screens/voting.js`, `screens/post-form.js`
+`screens/voting.js`, `screens/qr-panel.js` (the presenter's QR code and warning),
+`screens/post-form.js`
 (the participant's question form), `screens/reload.js` (reloading the room after an action, and
 Reload room) and `style.css`.
 
@@ -114,17 +115,19 @@ A disabled button still shows whether this browser had voted or reacted.
 The participant view without the question form; the presenter can still vote and react. It adds:
 - The notice "Presenter controls work only in this browser on this device."
 - A QR panel with the image (`getRoomQrCode`) and the room code. It is open at first.
-  A button in the header hides or shows it, so it is reachable however long the list is. If the
-  image fails to load, the panel says so and still shows the code.
+  A button in the header hides or shows it, so it is reachable however long the list is. When
+  that button opens the panel above what the person sees, the page scrolls to it, below the
+  header. Drawing the room again never scrolls. If the image fails to load, the panel says "The
+  QR code could not be loaded. Refresh the page to try again." and still shows the code.
 - `joinUrl` in the room is the address that the QR code holds. The server builds it from its
   optional `PUBLIC_URL` setting, or else from the scheme and host of the request. Only when the
   host of `joinUrl` points to this computer does the presenter view warn. These hosts are
   `localhost`, `127.0.0.1` and `[::1]`, compared with the `hostname` of a `URL` object, which
   keeps the brackets. The page takes the host from `joinUrl`, not from its own address. The
-  warning: "Phones cannot use this QR code, because its address points to this computer. Open
+  warning is above the image, so it is seen before the code is shared: "Phones cannot use this QR code, because its address points to this computer. Open
   the app using this computer's network address and open a new room there. This room's presenter
-  controls do not move to the new address. Setting PUBLIC_URL needs a server restart, which
-  deletes all rooms."
+  controls do not move to the new address. You can also set PUBLIC_URL on the server. This
+  needs a restart, which deletes all rooms."
 - The presenter key stays tied to the address (origin) where the room was opened, because
   `localStorage` is separate for each one. Returning to that address in the same browser brings
   the controls back, while the room and the stored key still exist.
@@ -233,7 +236,8 @@ the room (`presenter-lost`, which can also take focus).
 - On a wide screen the presenter's code and QR panel stay in a side column while the list
   scrolls. Question text is at least 1.25 rem there and the code at least 3 rem.
 - The QR image is dark on white with a white margin around it, also in the dark colour scheme,
-  and is shown without smoothing.
+  and is shown without smoothing, at half or full of its natural size. The full size needs a
+  screen at least 80 rem wide and 45 rem high, so that the whole code stays in view.
 
 ### Test ids
 Items of the same kind share an id. A step that needs a control of one question first finds the
