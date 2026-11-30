@@ -36,7 +36,9 @@ phone during a talk, and the presenter's page is on a projector.
 
 Files: `app.js` (start, routing, storage), `api.js`, `dom.js` (shared element, focus and error
 helpers), `screens/home.js`, `screens/room.js`, `screens/close-room.js` (closing the room and its
-confirmation), `screens/question.js`, `screens/question-list.js` (the list, kept by question id),
+confirmation), `screens/answering.js` (the Mark as answered control), `screens/confirmations.js`
+(how every confirmation behaves), `screens/question.js`, `screens/question-list.js` (the list,
+kept by question id),
 `screens/voting.js`, `screens/qr-panel.js` (the presenter's QR code and warning),
 `screens/post-form.js`
 (the participant's question form), `screens/reload.js` (reloading the room after an action, and
@@ -139,7 +141,10 @@ The participant view without the question form; the presenter can still vote and
   confirmation: "Close the room? It cannot be reopened. Nobody can post, vote or react. People
   can still join and read, and you can still mark questions as answered." Confirm or Cancel.
 
-Confirmations are page elements, never `window.confirm`. Only one is open at a time. Opening one
+Confirmations are page elements, never `window.confirm`. Only one is open at a time. While one
+waits for its request, and so stays open if that fails, the buttons that open the others are
+disabled. If an update takes the waiting confirmation off the page, as when its question is
+answered, they are usable again at once. Opening one
 focuses Cancel, and cancelling returns focus to the button that opened it. A live update leaves
 it open, unless its action has already happened. A failed confirmation stays open, with the
 focus on Confirm, so the person can try again.

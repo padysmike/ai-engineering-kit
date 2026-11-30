@@ -59,6 +59,11 @@ export const getRoom = (code, browserId) =>
 // An image element loads this address, so it needs no fetch.
 export const getRoomQrCode = (code) => `/api/rooms/${encodeURIComponent(code)}/qr`;
 
+export const markQuestionAnswered = (code, questionId, presenterKey) =>
+  request("PUT", `/api/rooms/${encodeURIComponent(code)}/questions/${encodeURIComponent(questionId)}/answered`, {
+    token: presenterKey,
+  });
+
 export const closeRoom = (code, presenterKey) =>
   request("PUT", `/api/rooms/${encodeURIComponent(code)}/closed`, { token: presenterKey });
 

@@ -17,6 +17,7 @@ var (
 	errRoomNotFound      = errors.New("no room has this code")
 	errQuestionNotFound  = errors.New("the room has no question with this id")
 	errRoomClosed        = errors.New("the room is closed")
+	errQuestionAnswered  = errors.New("the question is answered")
 	errPresenterKeyUnset = errors.New("no presenter key was sent")
 	errPresenterKeyWrong = errors.New("the key is not the room's presenter key")
 )
@@ -101,9 +102,30 @@ func (s *roomStore) snapshotFor(code, browserID string) (roomView, bool) {
 	for i, each := range found.questions {
 		questions[i] = each.viewFor(browserID)
 	}
-	// Stable: of two questions with equal votes the older one stays first.
-	slices.SortStableFunc(questions, func(a, b questionView) int { return cmp.Compare(b.votes, a.votes) })
+	// Stable: of two questions that rank the same, the older one stays first.
+	slices.SortStableFunc(questions, showOrder)
 	return roomView{room: found.room, questions: questions}, true
+}
+
+// showOrder puts open questions before answered ones, and then those with more
+// votes first.
+func showOrder(a, b questionView) int {
+	return cmp.Or(cmp.Compare(answeredRank(a), answeredRank(b)), cmp.Compare(b.votes, a.votes))
+}
+
+func answeredRank(q questionView) int {
+	if q.answered {
+		return 1
+	}
+	return 0
+}
+
+func (r *storedRoom) question(id string) (*question, bool) {
+	i := slices.IndexFunc(r.questions, func(q *question) bool { return q.id == id })
+	if i < 0 {
+		return nil, false
+	}
+	return r.questions[i], true
 }
 
 func (s *roomStore) addQuestion(code, text string) (questionView, error) {
@@ -131,17 +153,39 @@ func (s *roomStore) changeQuestion(code, questionID, browserID string, change fu
 	if !ok {
 		return questionView{}, errRoomNotFound
 	}
-	i := slices.IndexFunc(found.questions, func(q *question) bool { return q.id == questionID })
-	if i < 0 {
+	asked, ok := found.question(questionID)
+	switch {
+	case !ok:
 		return questionView{}, errQuestionNotFound
-	}
-	if found.closed {
+	case found.closed:
 		return questionView{}, errRoomClosed
+	case asked.answered:
+		return questionView{}, errQuestionAnswered
 	}
-	if change(found.questions[i], browserID) {
+	if change(asked, browserID) {
 		found.signalChange()
 	}
-	return found.questions[i].viewFor(browserID), nil
+	return asked.viewFor(browserID), nil
+}
+
+// markAnswered marks a question for good, also in a closed room. Marking it
+// again changes nothing.
+func (s *roomStore) markAnswered(code, questionID, presenterKey string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found, err := s.presented(code, presenterKey)
+	if err != nil {
+		return err
+	}
+	asked, ok := found.question(questionID)
+	if !ok {
+		return errQuestionNotFound
+	}
+	if !asked.answered {
+		asked.answered = true
+		found.signalChange()
+	}
+	return nil
 }
 
 // closeRoom closes a room for good. Closing a closed room changes nothing.
