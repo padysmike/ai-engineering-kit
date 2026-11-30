@@ -12,13 +12,13 @@ const (
 	tooLongQuestionMessage = "A question can have at most 280 characters"
 )
 
-var reactionEmojis = []string{"👍", "❤️", "😂", "🤔", "👏"}
-
 type question struct {
 	id       string
 	text     string
 	voters   map[string]bool
 	answered bool
+	// reactions holds, for each emoji, the browsers that reacted with it.
+	reactions map[string]map[string]bool
 }
 
 // addVote and removeVote report whether they changed the question.
@@ -36,15 +36,19 @@ func (q *question) removeVote(browserID string) bool {
 
 // questionView is a copy of a question as one browser sees it.
 type questionView struct {
-	id       string
-	text     string
-	votes    int
-	voted    bool
-	answered bool
+	id        string
+	text      string
+	votes     int
+	voted     bool
+	answered  bool
+	reactions []reactionResponse
 }
 
 func (q *question) viewFor(browserID string) questionView {
-	return questionView{id: q.id, text: q.text, votes: len(q.voters), voted: q.voters[browserID], answered: q.answered}
+	return questionView{
+		id: q.id, text: q.text, votes: len(q.voters), voted: q.voters[browserID], answered: q.answered,
+		reactions: q.reactionsFor(browserID),
+	}
 }
 
 type newQuestionRequest struct {
@@ -67,12 +71,8 @@ type questionResponse struct {
 }
 
 func newQuestionResponse(q questionView) questionResponse {
-	reactions := make([]reactionResponse, len(reactionEmojis))
-	for i, emoji := range reactionEmojis {
-		reactions[i] = reactionResponse{Emoji: emoji}
-	}
 	return questionResponse{
-		ID: q.id, Text: q.text, Votes: q.votes, Voted: q.voted, Answered: q.answered, Reactions: reactions,
+		ID: q.id, Text: q.text, Votes: q.votes, Voted: q.voted, Answered: q.answered, Reactions: q.reactions,
 	}
 }
 

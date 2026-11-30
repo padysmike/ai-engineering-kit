@@ -4,6 +4,8 @@ import {
   getRoomQrCode,
   markQuestionAnswered,
   postQuestion,
+  reactToQuestion,
+  removeReaction,
   takeBackVote,
   upvoteQuestion,
   watchRoom,
@@ -18,7 +20,7 @@ import { createQrPanel } from "./qr-panel.js";
 import { createQuestionList } from "./question-list.js";
 import { createReload } from "./reload.js";
 import { createResults } from "./results.js";
-import { createVoting } from "./voting.js";
+import { createToggle } from "./toggles.js";
 
 const ROOM_CODE_TEXT = /^[A-Za-z0-9]+$/;
 const EMPTY_FOR_PARTICIPANT = "No questions yet. Ask the first one.";
@@ -41,6 +43,8 @@ function emptyText(room, isPresenter) {
   if (room.closed) return EMPTY_WHEN_CLOSED;
   return isPresenter ? EMPTY_FOR_PRESENTER : EMPTY_FOR_PARTICIPANT;
 }
+
+const questionIn = (room, id) => room.questions.find((question) => question.id === id);
 
 function render(room, isPresenter) {
   byTestId("room-code").textContent = room.code;
@@ -95,18 +99,40 @@ export function createRoom(context) {
 
   const qrPanel = createQrPanel({ imageUrl: getRoomQrCode });
 
-  const toggleVote = createVoting({
+  const toggle = createToggle({
     context,
-    send: (question) =>
-      (question.voted ? takeBackVote : upvoteQuestion)(requestedCode, question.id, device.browserId()),
     reload: reload.start,
     shown: results.shown,
-    setBusy: (id, busy) => questions.setBusy(id, busy),
+    setBusy: (button, busy) => questions.setBusy(button, busy),
   });
-  const questions = createQuestionList({ list: byTestId("question-list"), onVote: toggleVote, createAnswerRow });
+
+  function toggleVote(question, button) {
+    const call = question.voted ? takeBackVote : upvoteQuestion;
+    toggle(button, {
+      wanted: !question.voted,
+      send: () => call(requestedCode, question.id, device.browserId()),
+      stateIn: (room) => questionIn(room, question.id)?.voted,
+    });
+  }
+
+  function toggleReaction(question, { emoji, reacted }, button) {
+    const call = reacted ? removeReaction : reactToQuestion;
+    toggle(button, {
+      wanted: !reacted,
+      send: () => call(requestedCode, question.id, emoji, device.browserId()),
+      stateIn: (room) => questionIn(room, question.id)?.reactions.find((each) => each.emoji === emoji).reacted,
+    });
+  }
+
+  const questions = createQuestionList({
+    list: byTestId("question-list"),
+    onVote: toggleVote,
+    onReaction: toggleReaction,
+    createAnswerRow,
+  });
 
   function showRoom(room) {
-    const losesFocus = room.closed && (closing.holdsFocus() || postForm.holdsFocus() || questions.holdsVoteFocus());
+    const losesFocus = room.closed && (closing.holdsFocus() || postForm.holdsFocus() || questions.holdsToggleFocus());
     const isPresenter = device.presenterKey(room.code) !== null;
     shownRoom = room;
     render(room, isPresenter);

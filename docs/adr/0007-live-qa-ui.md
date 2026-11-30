@@ -39,7 +39,8 @@ helpers), `screens/home.js`, `screens/room.js`, `screens/close-room.js` (closing
 confirmation), `screens/answering.js` (the Mark as answered control), `screens/confirmations.js`
 (how every confirmation behaves), `screens/question.js`, `screens/question-list.js` (the list,
 kept by question id),
-`screens/voting.js`, `screens/qr-panel.js` (the presenter's QR code and warning),
+`screens/toggles.js` (a tap on a vote or reaction button), `screens/qr-panel.js` (the presenter's
+QR code and warning),
 `screens/post-form.js`
 (the participant's question form), `screens/reload.js` (reloading the room after an action, and
 Reload room), `screens/live.js` (the live connection and reconnecting), `screens/results.js`
