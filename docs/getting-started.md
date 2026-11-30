@@ -35,16 +35,17 @@ The script walks you through every step and skips what is already done. `scripts
    | Commit statuses | **no access** | read and write |
 
    The agent can push branches and open pull requests, but cannot post the `gate` status, so it cannot get its own work merged. Details: `docs/github-setup.md`.
-5. **Check image** `ai-engineering-checks`, in which the gate runs every check without network or secrets.
-6. **Where your agent runs**: on this machine, or in a Docker sandbox (the gate then listens on the Docker bridge; a firewall may need a rule, the script prints it).
-7. **The gate**: its own checkout and binary, plus three helper scripts, all in `~/.ai-engineering-kit/<owner>__<repo>/`, outside the repository.
-8. **MCP**: registers the gate in Claude Code for this project. It also offers a tracker: Linear (the default), Jira, or none. Log in once with `/mcp`.
+5. **Where your agent runs**: on this machine, or in a Docker sandbox (the gate then listens on the Docker bridge; a firewall may need a rule, the script prints it).
+6. **The gate**: its own checkout and binary, the check image `ai-engineering-checks` in which the gate runs every check without network or secrets, and three helper scripts, all in `~/.ai-engineering-kit/<owner>__<repo>/`, outside the repository. The gate and the image are built from `main`.
+7. **MCP**: registers the gate in Claude Code for this project. It also offers a tracker: Linear (the default), Jira, or none. Log in once with `/mcp`.
 
 Everything secret stays in `~/.ai-engineering-kit/`. If your agent runs in a sandbox, do not mount that directory into it.
 
 ## Every session
     ~/.ai-engineering-kit/<owner>__<repo>/start-gate.sh          # terminal 1, leave it running
     ~/.ai-engineering-kit/<owner>__<repo>/agent-env.sh claude    # terminal 2, in the repository
+
+`start-gate.sh` first rebuilds the gate and the check image when `main` has changed since the last build, then starts the gate. Without network it starts the gate built before. `start-gate.sh --update` only rebuilds.
 
 `agent-env.sh` runs the agent with only the agent token. In a sandbox, pass the agent token as `GITHUB_TOKEN` instead. In Claude, `/mcp` must show `gate` as connected, and your tracker if you use one (`linear`, or `atlassian` for Jira).
 
