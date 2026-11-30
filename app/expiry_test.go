@@ -80,6 +80,15 @@ func TestExpiredRoom_EveryOperation_IsNotFound(t *testing.T) {
 		{"WHEN the presenter closes the room THEN it answers 404", func() *httptest.ResponseRecorder {
 			return requestCloseRoom(server, opened.Code, "Bearer "+opened.PresenterKey)
 		}},
+		{"WHEN a question is marked as answered THEN it answers 404", func() *httptest.ResponseRecorder {
+			return requestMarkAnswered(server, opened.Code, "1", opened.PresenterKey)
+		}},
+		{"WHEN a reaction is added THEN it answers 404", func() *httptest.ResponseRecorder {
+			return requestReaction(server, http.MethodPut, opened.Code, "1", "👍", testBrowserID)
+		}},
+		{"WHEN a reaction is removed THEN it answers 404", func() *httptest.ResponseRecorder {
+			return requestReaction(server, http.MethodDelete, opened.Code, "1", "👍", testBrowserID)
+		}},
 		{"WHEN the room is watched THEN it answers 404", func() *httptest.ResponseRecorder {
 			rec := httptest.NewRecorder()
 			server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/rooms/"+opened.Code+"/updates", nil))

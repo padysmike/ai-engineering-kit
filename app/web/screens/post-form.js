@@ -16,7 +16,7 @@ export function createPostForm({ context, send, reload, showPosted }) {
   const status = byTestId("post-status");
   const replacement = byTestId("form-closed");
   const unsent = document.getElementById("unsent");
-  const notFound = byTestId("room-not-found");
+  const backHome = byTestId("back-home-button");
   // Where the status and the unsent text stand while the room exists.
   const emptyState = byTestId("empty-state");
   let pending = false;
@@ -119,9 +119,10 @@ export function createPostForm({ context, send, reload, showPosted }) {
       ({ isPresenter, closed } = view);
       showForm();
     },
-    // Not found hides the room, so what was not sent moves there.
+    // Not found hides the room, so what was not sent moves there, above the
+    // button that leaves and so discards it.
     roomGone() {
-      if (!gone) notFound.append(status, unsent);
+      if (!gone) backHome.before(status, unsent);
       gone = true;
       showForm();
     },

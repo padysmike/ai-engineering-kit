@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 )
 
@@ -9,6 +10,8 @@ const (
 	holdPosts      = `(() => { const real = window.fetch; window.fetch = (path, options) => options.method === "POST" ? new Promise(resolve => { window.releasePost = () => resolve(real(path, options)) }) : real(path, options); return true })()`
 	unsentHeading  = `document.getElementById("unsent-heading").hidden ? "" : document.getElementById("unsent-heading").textContent`
 	postStatusText = `document.querySelector('[data-testid="post-status"]').textContent`
+	// standsAboveBackHome compares the order in the page and on the screen.
+	standsAboveBackHome = `(() => { const find = id => document.querySelector('[data-testid="' + id + '"]'); const element = find(%q), button = find("back-home-button"); return String(Boolean(element.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING) && element.getBoundingClientRect().bottom <= button.getBoundingClientRect().top) })()`
 )
 
 // participantInClockedRoom opens a room on an app with a movable clock and
@@ -49,6 +52,21 @@ func TestUI_ExpiredRoom_Draft_StaysAsNotSent(t *testing.T) {
 	}
 	if got := participant.read(postStatusText); got != "" {
 		t.Errorf("status = %q, want none", got)
+	}
+}
+
+// Leaving discards the draft, so it has to be seen before the button that does.
+func TestUI_ExpiredRoom_Draft_StandsAboveTheButtonThatLeaves(t *testing.T) {
+	participant, app, _ := participantInClockedRoom(t)
+	participant.fill("question-input", "Copy me first?")
+
+	app.expireRooms()
+
+	participant.waitForText("unsent-draft", "Copy me first?")
+	for _, above := range []string{"post-status", "unsent-draft"} {
+		if got := participant.read(fmt.Sprintf(standsAboveBackHome, above)); got != "true" {
+			t.Errorf("%s is not above the button back home", above)
+		}
 	}
 }
 
