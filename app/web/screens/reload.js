@@ -12,15 +12,17 @@ export function createReload({ context, load, show, gone }) {
     for (const resolve of waiting.splice(0)) resolve();
   }
 
-  // Resolves to whether this request loaded the room or found it gone.
+  // Resolves to whether this request loaded the room to show or found it gone.
   async function ask() {
     const isCurrent = context.watchVisit();
     const asked = ++latest;
     try {
       const room = await load();
       if (!isCurrent()) return false;
-      // An answer older than the latest request must not replace newer data.
-      if (asked === latest) show(room);
+      // An older answer must not replace newer data. It also lacks what a later
+      // action did, so only the latest one ends the wait.
+      if (asked !== latest) return false;
+      show(room);
     } catch (error) {
       if (!isCurrent()) return false;
       if (error.status !== 404) {

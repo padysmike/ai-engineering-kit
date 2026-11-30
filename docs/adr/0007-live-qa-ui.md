@@ -36,7 +36,8 @@ phone during a talk, and the presenter's page is on a projector.
 
 Files: `app.js` (start, routing, storage), `api.js`, `dom.js` (shared element, focus and error
 helpers), `screens/home.js`, `screens/room.js`, `screens/close-room.js` (closing the room and its
-confirmation), `screens/question.js`, `screens/post-form.js`
+confirmation), `screens/question.js`, `screens/question-list.js` (the list, kept by question id),
+`screens/voting.js`, `screens/post-form.js`
 (the participant's question form), `screens/reload.js` (reloading the room after an action, and
 Reload room) and `style.css`.
 
@@ -172,11 +173,12 @@ the room (`presenter-lost`, which can also take focus).
   button (`reload-room-button`). The waiting buttons stay disabled until that reload succeeds, or
   a socket message arrives after the failure. The button is outside the error element and does
   not depend on it: after Dismiss it stays visible until one of those happens.
-- A successful `getRoom` ends the wait, whether or not its answer is shown. While the socket is
-  live, the page drops a `getRoom` answer if a socket message arrived after it sent that
+- While the socket is live, a successful `getRoom` ends the wait, whether or not its answer is
+  shown: the page drops a `getRoom` answer if a socket message arrived after it sent that
   request, so an older answer never replaces a newer message. Without a live socket (also before
   the live updates ticket), the page calls `getRoom` after each successful action and ignores an
-  answer older than the latest one it asked for.
+  answer older than the latest one it asked for. Such an older answer does not end the wait
+  either, because it may lack the result of a later action.
 - The page never repeats an action by itself. The person can safely try votes, reactions,
   marking and closing again.
 - One `role="alert"` element is fixed to the bottom of the screen, so it is visible however far

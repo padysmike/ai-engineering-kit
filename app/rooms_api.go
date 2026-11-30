@@ -42,6 +42,8 @@ func (a roomAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/rooms/{code}", a.getRoom)
 	mux.HandleFunc("POST /api/rooms/{code}/questions", a.postQuestion)
 	mux.HandleFunc("PUT /api/rooms/{code}/closed", a.closeRoom)
+	mux.HandleFunc("PUT /api/rooms/{code}/questions/{questionId}/vote", a.upvoteQuestion)
+	mux.HandleFunc("DELETE /api/rooms/{code}/questions/{questionId}/vote", a.takeBackVote)
 }
 
 func (a roomAPI) openRoom(w http.ResponseWriter, r *http.Request) {
@@ -54,11 +56,11 @@ func (a roomAPI) openRoom(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a roomAPI) getRoom(w http.ResponseWriter, r *http.Request) {
-	if !browserIDPattern.MatchString(r.Header.Get(browserIDHeader)) {
-		refuse(w, http.StatusBadRequest, invalidRequestMessage)
+	browserID, ok := readBrowserID(w, r)
+	if !ok {
 		return
 	}
-	found, ok := a.rooms.snapshot(r.PathValue("code"))
+	found, ok := a.rooms.snapshotFor(r.PathValue("code"), browserID)
 	if !ok {
 		refuse(w, http.StatusNotFound, roomNotFoundMessage)
 		return
@@ -69,6 +71,17 @@ func (a roomAPI) getRoom(w http.ResponseWriter, r *http.Request) {
 		Closed:    found.closed,
 		Questions: questionResponses(found.questions),
 	})
+}
+
+// readBrowserID returns the browser id of the request. It answers the refusal
+// itself and returns false when there is none or it is malformed.
+func readBrowserID(w http.ResponseWriter, r *http.Request) (string, bool) {
+	browserID := r.Header.Get(browserIDHeader)
+	if !browserIDPattern.MatchString(browserID) {
+		refuse(w, http.StatusBadRequest, invalidRequestMessage)
+		return "", false
+	}
+	return browserID, true
 }
 
 func refuse(w http.ResponseWriter, status int, message string) {

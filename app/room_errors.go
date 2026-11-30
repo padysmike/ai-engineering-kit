@@ -14,6 +14,7 @@ var roomRefusals = []struct {
 	message string
 }{
 	{errRoomNotFound, http.StatusNotFound, roomNotFoundMessage},
+	{errQuestionNotFound, http.StatusNotFound, questionNotFoundMessage},
 	{errPresenterKeyUnset, http.StatusUnauthorized, onlyPresenterMessage},
 	{errPresenterKeyWrong, http.StatusForbidden, onlyPresenterMessage},
 	{errRoomClosed, http.StatusConflict, roomClosedMessage},

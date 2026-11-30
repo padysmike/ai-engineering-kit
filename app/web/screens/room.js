@@ -1,9 +1,10 @@
-import { closeRoom, getRoom, postQuestion } from "../api.js";
+import { closeRoom, getRoom, postQuestion, takeBackVote, upvoteQuestion } from "../api.js";
 import { byTestId, clearError, rememberFocus, showError } from "../dom.js";
 import { createCloseRoom } from "./close-room.js";
 import { createPostForm } from "./post-form.js";
-import { questionItem } from "./question.js";
+import { createQuestionList } from "./question-list.js";
 import { createReload } from "./reload.js";
+import { createVoting } from "./voting.js";
 
 const ROOM_CODE_TEXT = /^[A-Za-z0-9]+$/;
 const EMPTY_FOR_PARTICIPANT = "No questions yet. Ask the first one.";
@@ -33,7 +34,6 @@ function render(room, isPresenter) {
   byTestId("closed-notice").hidden = !room.closed;
   byTestId("empty-state").textContent = emptyText(room, isPresenter);
   byTestId("empty-state").hidden = room.questions.length > 0;
-  byTestId("question-list").replaceChildren(...room.questions.map(questionItem));
   showState("loaded");
 }
 
@@ -57,11 +57,22 @@ export function createRoom(context) {
     keyRefused,
   });
 
+  const toggleVote = createVoting({
+    context,
+    send: (question) =>
+      (question.voted ? takeBackVote : upvoteQuestion)(requestedCode, question.id, device.browserId()),
+    reload: reload.start,
+    setBusy: (id, busy) => questions.setBusy(id, busy),
+  });
+  const questions = createQuestionList({ list: byTestId("question-list"), onVote: toggleVote });
+
   function showRoom(room) {
-    const losesFocus = room.closed && (closing.holdsFocus() || postForm.holdsFocus());
+    const losesFocus = room.closed && (closing.holdsFocus() || postForm.holdsFocus() || questions.holdsFocus());
     const isPresenter = device.presenterKey(room.code) !== null;
     shownRoom = room;
     render(room, isPresenter);
+    // After render: only a shown list can take the focus back.
+    questions.update(room);
     postForm.showFor({ isPresenter, closed: room.closed });
     closing.showFor({ available: isPresenter && !room.closed });
     if (losesFocus) byTestId("closed-notice").focus();
@@ -115,6 +126,7 @@ export function createRoom(context) {
       postForm.reset();
       closing.reset();
       byTestId("presenter-lost").hidden = true;
+      questions.clear();
     },
     show(code) {
       requestedCode = code;

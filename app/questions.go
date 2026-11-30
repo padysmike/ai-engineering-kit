@@ -15,8 +15,25 @@ const (
 var reactionEmojis = []string{"👍", "❤️", "😂", "🤔", "👏"}
 
 type question struct {
-	id   string
-	text string
+	id     string
+	text   string
+	voters map[string]bool
+}
+
+func (q *question) addVote(browserID string) { q.voters[browserID] = true }
+
+func (q *question) removeVote(browserID string) { delete(q.voters, browserID) }
+
+// questionView is a copy of a question as one browser sees it.
+type questionView struct {
+	id    string
+	text  string
+	votes int
+	voted bool
+}
+
+func (q *question) viewFor(browserID string) questionView {
+	return questionView{id: q.id, text: q.text, votes: len(q.voters), voted: q.voters[browserID]}
 }
 
 type newQuestionRequest struct {
@@ -38,15 +55,15 @@ type questionResponse struct {
 	Reactions []reactionResponse `json:"reactions"`
 }
 
-func newQuestionResponse(q question) questionResponse {
+func newQuestionResponse(q questionView) questionResponse {
 	reactions := make([]reactionResponse, len(reactionEmojis))
 	for i, emoji := range reactionEmojis {
 		reactions[i] = reactionResponse{Emoji: emoji}
 	}
-	return questionResponse{ID: q.id, Text: q.text, Reactions: reactions}
+	return questionResponse{ID: q.id, Text: q.text, Votes: q.votes, Voted: q.voted, Reactions: reactions}
 }
 
-func questionResponses(questions []question) []questionResponse {
+func questionResponses(questions []questionView) []questionResponse {
 	responses := make([]questionResponse, len(questions))
 	for i, each := range questions {
 		responses[i] = newQuestionResponse(each)

@@ -61,3 +61,12 @@ export const closeRoom = (code, presenterKey) =>
 
 export const postQuestion = (code, text) =>
   request("POST", `/api/rooms/${encodeURIComponent(code)}/questions`, { body: { text } });
+
+const votePath = (code, questionId) =>
+  `/api/rooms/${encodeURIComponent(code)}/questions/${encodeURIComponent(questionId)}/vote`;
+
+export const upvoteQuestion = (code, questionId, browserId) =>
+  request("PUT", votePath(code, questionId), { headers: { "X-Browser-Id": browserId } });
+
+export const takeBackVote = (code, questionId, browserId) =>
+  request("DELETE", votePath(code, questionId), { headers: { "X-Browser-Id": browserId } });

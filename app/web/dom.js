@@ -5,7 +5,7 @@ export const byTestId = (id) => document.querySelector(`[data-testid="${id}"]`);
 export function rememberFocus(element) {
   const hadFocus = document.activeElement === element;
   return () => {
-    if (hadFocus && document.activeElement === document.body) element.focus();
+    if (hadFocus && document.activeElement === document.body) element.focus({ preventScroll: true });
   };
 }
 
