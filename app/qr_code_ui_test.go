@@ -27,11 +27,12 @@ const (
 
 // showWithJoinURL shows a room whose join URL is the given one.
 func showWithJoinURL(p *page, code, joinURL string) {
+	path := p.roomPath(code)
 	p.open("/")
 	p.waitForText("service-status", "ok")
 	p.evaluate(webSocketThatNeverConnects)
 	p.evaluate(fmt.Sprintf(answerJoinURL, joinURL))
-	p.open("/#/rooms/" + code)
+	p.open(path)
 	p.waitForText("room-code", code)
 }
 
