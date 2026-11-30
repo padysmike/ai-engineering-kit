@@ -52,7 +52,11 @@ func (a roomAPI) register(mux *http.ServeMux) {
 }
 
 func (a roomAPI) openRoom(w http.ResponseWriter, r *http.Request) {
-	opened := a.rooms.open()
+	opened, err := a.rooms.openWithinCap()
+	if err != nil {
+		refuseRoomError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusCreated, openedRoomResponse{
 		Code:         opened.code,
 		PresenterKey: opened.presenterKey,
