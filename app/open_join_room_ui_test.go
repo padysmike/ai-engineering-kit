@@ -35,7 +35,7 @@ func TestUI_Home_OpenRoom_ShowsThePresentersEmptyRoom(t *testing.T) {
 	if got, want := presenter.text("empty-state"), "No questions yet. Share the QR code or the room code."; got != want {
 		t.Errorf("empty state = %q, want %q", got, want)
 	}
-	if !presenter.isVisible("presenter-notice") || !strings.HasSuffix(presenter.location(), "/#/rooms/"+code) {
+	if !presenter.isVisible("presenter-notice") || !isRoomAddress(presenter.location(), code) {
 		t.Errorf("not the presenter's room: %s", presenter.location())
 	}
 	key := presenter.stored("presenterKey:" + code)
