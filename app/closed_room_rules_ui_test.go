@@ -16,6 +16,9 @@ func TestUI_ClosedRules_MarkInAClosedRoom_ReachesAWatcherAndKeepsWhatTheyChose(t
 	participant.expectReaction(t, "First?", "👍", true, "👍 reaction, 1")
 	closeOverHTTP(t, presenter.ui, opened)
 	participant.text("closed-notice")
+	// The presenter's page has no live updates; loaded anew, it shows the closed
+	// room.
+	presenter.reload()
 	presenter.text("closed-notice")
 
 	presenter.markAsAnswered("First?")
