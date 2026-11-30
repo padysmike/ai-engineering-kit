@@ -66,6 +66,12 @@ export function createReload({ context, load, show, gone, live }) {
     messageArrived() {
       if (!button.hidden) finishWaiting();
     },
+    // The room is gone, so there is nothing left to load: whoever waits goes on.
+    end() {
+      latest += 1;
+      button.disabled = false;
+      finishWaiting();
+    },
     cancel() {
       waiting = [];
       latest += 1;

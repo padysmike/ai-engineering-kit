@@ -22,13 +22,19 @@ export function createPostForm({ context, send, reload, showPosted }) {
   // The text of the last post whose fate the page cannot know, or null.
   let uncertainText = null;
 
+  // post-status is announced when it changes, and the room is shown again with
+  // every update, so it is written only when its text differs.
+  function say(text) {
+    if (status.textContent !== text) status.textContent = text;
+  }
+
   // A closed room replaces the form and keeps what was not sent. While a post
   // is pending, the page does not know yet whether its text was sent.
   function showForm() {
     const replaced = closed && !isPresenter;
     form.hidden = isPresenter || closed;
     replacement.hidden = !replaced;
-    if (uncertainText !== null) status.textContent = replaced ? MAYBE_NOT_SENT : MAYBE_NOT_SENT + CHECK_BEFORE_RESENDING;
+    if (uncertainText !== null) say(replaced ? MAYBE_NOT_SENT : MAYBE_NOT_SENT + CHECK_BEFORE_RESENDING);
     document.getElementById("unsent").hidden = !replaced || pending || input.value.trim() === "";
     document.getElementById("unsent-heading").hidden = input.value === uncertainText;
     byTestId("unsent-draft").textContent = input.value;

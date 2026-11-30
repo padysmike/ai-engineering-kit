@@ -193,3 +193,39 @@ func TestUI_Live_RoomClosedWhileTyping_KeepsTheDraftAsUnsent(t *testing.T) {
 		t.Error("want the form replaced")
 	}
 }
+
+// countStatusWrites counts every write to post-status, also of the same text.
+const countStatusWrites = `(() => { window.statusWrites = 0; new MutationObserver(changes => { window.statusWrites += changes.length }).observe(document.querySelector('[data-testid="post-status"]'), { childList: true, characterData: true, subtree: true }); return true })()`
+
+func TestUI_Live_UpdatesAfterAnUnknownPost_DoNotWriteTheStatusAgain(t *testing.T) {
+	ui, participant, code := liveParticipantInUI(t)
+	participant.evaluate(losePosts)
+	participant.fill("question-input", "Did you get this?")
+	participant.click("post-button")
+	participant.waitUntil("the button is usable", `!document.querySelector('[data-testid="post-button"]').disabled`)
+	participant.evaluate(countStatusWrites)
+
+	postOverHTTP(t, ui, code, "Someone else's?")
+
+	participant.waitForQuestions("Someone else's?")
+	if got := participant.number(`window.statusWrites`); got != 0 {
+		t.Errorf("post-status was written %d times by an update that changed nothing in it", got)
+	}
+}
+
+func TestUI_Live_RoomGoneAfterAFailedReload_HidesReloadRoomAndEndsTheWait(t *testing.T) {
+	_, participant, _ := liveParticipantInUI(t)
+	participant.evaluate(fmt.Sprintf(failRequestsTo, 2, "/api/rooms/"))
+	participant.fill("question-input", "Anyone there?")
+	participant.click("post-button")
+	participant.text("reload-room-button")
+	participant.evaluate(roomGone)
+
+	participant.evaluate(endSocket)
+
+	participant.text("room-not-found")
+	participant.waitUntil("the post is no longer waiting", `!document.querySelector('[data-testid="post-button"]').disabled`)
+	if participant.isVisible("reload-room-button") {
+		t.Error("Reload room stays beside Not found")
+	}
+}

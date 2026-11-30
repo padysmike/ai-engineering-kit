@@ -31,6 +31,10 @@ export function createResults({ isLive, shownRoom, reload }) {
         if (wait.hasResult(room)) end(wait);
       }
     },
+    // No later room can show a result, so whoever waits goes on.
+    end() {
+      for (const wait of waiting) end(wait);
+    },
     cancel() {
       for (const wait of waiting) clearTimeout(wait.timer);
       waiting.clear();

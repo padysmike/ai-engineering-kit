@@ -130,6 +130,8 @@ export function createRoom(context) {
   function showFailure(error) {
     if (error.status === 404) {
       live.stop();
+      reload.end();
+      results.end();
       device.forgetPresenterKey(requestedCode.toUpperCase());
       clearError();
       showState("notFound");

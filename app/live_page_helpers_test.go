@@ -16,7 +16,7 @@ const (
 	markPage = `(() => { window.notReloaded = true; return true })()`
 	// recordActions notes when the page last sent a request that changes a room.
 	// All pages run on one machine, so their clocks can be compared.
-	recordActions = `(() => { window.actionSentAt = 0; const real = window.fetch; window.fetch = (path, options) => { if (options.method !== "GET") window.actionSentAt = Date.now(); return real(path, options) }; return true })()`
+	recordActions = `(() => { window.actionSentAt = 0; const real = window.fetch; window.fetch = (path, options) => { if ((options?.method ?? "GET") !== "GET") window.actionSentAt = Date.now(); return real(path, options) }; return true })()`
 	// recordRoom keeps what the room showed, and when, from now on. A question
 	// is noted with the text of every element in it that has a test id.
 	recordRoom = `(() => {
