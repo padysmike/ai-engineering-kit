@@ -1,7 +1,8 @@
-import { closeRoom, getRoom, postQuestion, takeBackVote, upvoteQuestion } from "../api.js";
+import { closeRoom, getRoom, getRoomQrCode, postQuestion, takeBackVote, upvoteQuestion } from "../api.js";
 import { byTestId, clearError, rememberFocus, showError } from "../dom.js";
 import { createCloseRoom } from "./close-room.js";
 import { createPostForm } from "./post-form.js";
+import { createQrPanel } from "./qr-panel.js";
 import { createQuestionList } from "./question-list.js";
 import { createReload } from "./reload.js";
 import { createVoting } from "./voting.js";
@@ -57,6 +58,8 @@ export function createRoom(context) {
     keyRefused,
   });
 
+  const qrPanel = createQrPanel({ imageUrl: getRoomQrCode });
+
   const toggleVote = createVoting({
     context,
     send: (question) =>
@@ -75,6 +78,7 @@ export function createRoom(context) {
     questions.update(room);
     postForm.showFor({ isPresenter, closed: room.closed });
     closing.showFor({ available: isPresenter && !room.closed });
+    qrPanel.showFor(room, isPresenter);
     if (losesFocus) byTestId("closed-notice").focus();
   }
 
@@ -127,6 +131,7 @@ export function createRoom(context) {
       closing.reset();
       byTestId("presenter-lost").hidden = true;
       questions.clear();
+      qrPanel.reset();
     },
     show(code) {
       requestedCode = code;

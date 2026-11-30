@@ -37,7 +37,8 @@ phone during a talk, and the presenter's page is on a projector.
 Files: `app.js` (start, routing, storage), `api.js`, `dom.js` (shared element, focus and error
 helpers), `screens/home.js`, `screens/room.js`, `screens/close-room.js` (closing the room and its
 confirmation), `screens/question.js`, `screens/question-list.js` (the list, kept by question id),
-`screens/voting.js`, `screens/post-form.js`
+`screens/voting.js`, `screens/qr-panel.js` (the presenter's QR code and warning),
+`screens/post-form.js`
 (the participant's question form), `screens/reload.js` (reloading the room after an action, and
 Reload room) and `style.css`.
 
@@ -123,8 +124,8 @@ The participant view without the question form; the presenter can still vote and
   keeps the brackets. The page takes the host from `joinUrl`, not from its own address. The
   warning: "Phones cannot use this QR code, because its address points to this computer. Open
   the app using this computer's network address and open a new room there. This room's presenter
-  controls do not move to the new address. Setting PUBLIC_URL needs a server restart, which
-  deletes all rooms."
+  controls do not move to the new address. You can also set PUBLIC_URL on the server. This
+  needs a restart, which deletes all rooms."
 - The presenter key stays tied to the address (origin) where the room was opened, because
   `localStorage` is separate for each one. Returning to that address in the same browser brings
   the controls back, while the room and the stored key still exist.
@@ -233,7 +234,7 @@ the room (`presenter-lost`, which can also take focus).
 - On a wide screen the presenter's code and QR panel stay in a side column while the list
   scrolls. Question text is at least 1.25 rem there and the code at least 3 rem.
 - The QR image is dark on white with a white margin around it, also in the dark colour scheme,
-  and is shown without smoothing.
+  and is shown without smoothing, at half or full of its natural size.
 
 ### Test ids
 Items of the same kind share an id. A step that needs a control of one question first finds the

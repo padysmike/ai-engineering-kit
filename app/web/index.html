@@ -36,7 +36,15 @@
     <div id="room-content" hidden>
       <header class="room-header">
         <h1>Room <span class="room-code" data-testid="room-code"></span></h1>
+        <button type="button" data-testid="qr-toggle" aria-controls="qr-panel" hidden></button>
       </header>
+      <div class="room-columns">
+      <aside id="qr-panel" data-testid="qr-panel" aria-label="Join by QR code" hidden>
+        <p data-testid="qr-error" role="status" hidden>The QR code could not be loaded.</p>
+        <p>Room code <span class="room-code" data-testid="qr-room-code"></span></p>
+        <p data-testid="local-address-warning" hidden>Phones cannot use this QR code, because its address points to this computer. Open the app using this computer's network address and open a new room there. This room's presenter controls do not move to the new address. You can also set PUBLIC_URL on the server. This needs a restart, which deletes all rooms.</p>
+      </aside>
+      <div class="room-main">
       <p data-testid="presenter-notice" hidden>Presenter controls work only in this browser on this device.</p>
       <p data-testid="closed-notice" role="status" tabindex="-1" hidden>This room is closed. You can still read the questions.</p>
       <p data-testid="presenter-lost" role="status" tabindex="-1" hidden>This browser can no longer present this room.</p>
@@ -61,6 +69,8 @@
           <button type="button" data-testid="close-confirm-button">Confirm</button>
           <button type="button" data-testid="close-cancel-button">Cancel</button>
         </div>
+      </div>
+      </div>
       </div>
     </div>
   </section>

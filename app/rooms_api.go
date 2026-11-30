@@ -40,6 +40,7 @@ type errorResponse struct {
 func (a roomAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/rooms", a.openRoom)
 	mux.HandleFunc("GET /api/rooms/{code}", a.getRoom)
+	mux.HandleFunc("GET /api/rooms/{code}/qr", a.getRoomQrCode)
 	mux.HandleFunc("POST /api/rooms/{code}/questions", a.postQuestion)
 	mux.HandleFunc("PUT /api/rooms/{code}/closed", a.closeRoom)
 	mux.HandleFunc("PUT /api/rooms/{code}/questions/{questionId}/vote", a.upvoteQuestion)
