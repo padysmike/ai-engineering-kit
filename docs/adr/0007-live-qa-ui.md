@@ -35,7 +35,8 @@ phone during a talk, and the presenter's page is on a projector.
 - A draft question is kept in memory only. A reload loses it.
 
 Files: `app.js` (start, routing, storage), `api.js`, `dom.js` (shared element, focus and error
-helpers), `screens/home.js`, `screens/room.js`, `screens/question.js`, `screens/post-form.js`
+helpers), `screens/home.js`, `screens/room.js`, `screens/close-room.js` (closing the room and its
+confirmation), `screens/question.js`, `screens/post-form.js`
 (the participant's question form), `screens/reload.js` (reloading the room after an action, and
 Reload room) and `style.css`.
 
@@ -95,7 +96,8 @@ A disabled button still shows whether this browser had voted or reacted.
   a new question may sort off screen. It is cleared when the person starts the next question or
   submits again. A refusal or a network failure keeps the draft. After a network failure or
   timeout, `post-status` shows: "Your question may not have been sent. Check the list before you
-  send it again."
+  send it again." Once the form is gone, because the room closed, it shows only "Your question
+  may not have been sent."
 - When the room closes, a short explanation replaces the form: "This room is closed, so no more
   questions can be posted." Text that was not sent stays below it, read-only and selectable,
   under "Your question was not sent:". If the page cannot know, after a network failure or
@@ -140,7 +142,9 @@ focus on Confirm, so the person can try again.
 When a focused control is removed or disabled for good, by a confirmation or by a live update,
 focus moves to a fixed place: for an answered question, to that question; for a closed room,
 also when the question form disappears, to the closed notice. Both can take focus
-(`tabindex="-1"`). Focus that is elsewhere does not move.
+(`tabindex="-1"`). Focus that is elsewhere does not move. After a 403 removes the presenter
+controls, the focus that was on them moves to the notice that this browser can no longer present
+the room (`presenter-lost`, which can also take focus).
 
 ### Actions, errors and refusals
 - A button stays disabled while its request is pending, also if an update redraws it. If

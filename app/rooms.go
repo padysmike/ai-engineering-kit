@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"errors"
 	"slices"
 	"strconv"
@@ -11,11 +12,17 @@ import (
 
 const roomCodeLength = 6
 
-var errRoomNotFound = errors.New("no room has this code")
+var (
+	errRoomNotFound      = errors.New("no room has this code")
+	errRoomClosed        = errors.New("the room is closed")
+	errPresenterKeyUnset = errors.New("no presenter key was sent")
+	errPresenterKeyWrong = errors.New("the key is not the room's presenter key")
+)
 
 type room struct {
 	code         string
 	presenterKey string
+	closed       bool
 }
 
 type storedRoom struct {
@@ -86,7 +93,37 @@ func (s *roomStore) addQuestion(code, text string) (question, error) {
 	if !ok {
 		return question{}, errRoomNotFound
 	}
+	if found.closed {
+		return question{}, errRoomClosed
+	}
 	added := question{id: strconv.Itoa(len(found.questions) + 1), text: text}
 	found.questions = append(found.questions, added)
 	return added, nil
+}
+
+// closeRoom closes a room for good. Closing a closed room changes nothing.
+func (s *roomStore) closeRoom(code, presenterKey string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found, err := s.presented(code, presenterKey)
+	if err != nil {
+		return err
+	}
+	found.closed = true
+	return nil
+}
+
+// presented finds a room for an action that needs its presenter key. The caller
+// holds mu.
+func (s *roomStore) presented(code, presenterKey string) (*storedRoom, error) {
+	found, ok := s.lookUp(code)
+	switch {
+	case !ok:
+		return nil, errRoomNotFound
+	case presenterKey == "":
+		return nil, errPresenterKeyUnset
+	case subtle.ConstantTimeCompare([]byte(presenterKey), []byte(found.presenterKey)) != 1:
+		return nil, errPresenterKeyWrong
+	}
+	return found, nil
 }

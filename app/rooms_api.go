@@ -41,6 +41,7 @@ func (a roomAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/rooms", a.openRoom)
 	mux.HandleFunc("GET /api/rooms/{code}", a.getRoom)
 	mux.HandleFunc("POST /api/rooms/{code}/questions", a.postQuestion)
+	mux.HandleFunc("PUT /api/rooms/{code}/closed", a.closeRoom)
 }
 
 func (a roomAPI) openRoom(w http.ResponseWriter, r *http.Request) {
@@ -65,6 +66,7 @@ func (a roomAPI) getRoom(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, roomResponse{
 		Code:      found.code,
 		JoinURL:   joinURL(a.publicURL, r, found.code),
+		Closed:    found.closed,
 		Questions: questionResponses(found.questions),
 	})
 }

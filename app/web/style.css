@@ -11,6 +11,8 @@ textarea { flex-basis: 100%; box-sizing: border-box; font: inherit; font-size: 1
 ul { list-style: none; padding: 0; }
 li { border-top: 1px solid GrayText; }
 .question-text { white-space: pre-wrap; }
+.close-room { margin-top: 2rem; padding-top: 1rem; border-top: 2px solid GrayText; }
+.close-room button { margin-right: 0.5rem; }
 .service { margin-top: 3rem; font-size: 0.875rem; }
 .room-header { position: sticky; top: 0; background: Canvas; }
 .room-code { font-family: ui-monospace, monospace; letter-spacing: 0.1em; user-select: all; }
