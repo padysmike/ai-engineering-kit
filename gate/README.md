@@ -65,14 +65,24 @@ With `--github owner/repo` and `GATE_GITHUB_TOKEN`, the gate works on pull reque
 
 ### Who is asking
 
-Every request is logged to stderr, one line when it arrives and one when it finishes:
+Every request is logged to stderr, one short line when it arrives and one when it finishes, in local time. A date line comes before the first line and whenever the day changes:
+
+```
+— 2026-12-03 —
+14:41:07  gate_check  ticket-12  requested  caller=builder-1
+14:41:19  gate_check  ticket-12  BLOCKED  12s  caller=builder-1
+```
+
+A finished run reads `PASSED`, `BLOCKED`, `NEEDS APPROVAL` or `ERROR`. A request that starts no run reads `REJECTED`, with the reason and the branch name in quotes. On a terminal the results are colored; setting `NO_COLOR` turns colors off, and output sent to a file or pipe has none. `caller` is left out when it is `default` or `stdio`.
+
+Start the server with `-v` to get detailed lines instead, with UTC time, the exit code and what the client says about itself:
 
 ```
 2026-12-03T13:41:07Z request tool=gate_check branch=ticket-12 caller="builder-1" client="claude-code/2.1" agent="..."
 2026-12-03T13:41:19Z finished tool=gate_check branch=ticket-12 caller="builder-1" exit=1 took=12s
 ```
 
-`caller` is the name of the bearer token that was used. Give each agent its own token with `GATE_MCP_TOKENS=builder-1=<secret>,reviewer=<secret>`; `GATE_MCP_TOKEN` alone is named `default`. Over stdio the caller is `stdio`. `client` is the name and version the MCP client announced about itself and `agent` is its `User-Agent`; both are self-reported, so only `caller` can be trusted.
+`caller` is the name of the bearer token that was used. Give each agent its own token with `GATE_MCP_TOKENS=builder-1=<secret>,reviewer=<secret>`; `GATE_MCP_TOKEN` alone is named `default`. Over stdio the caller is `stdio`. In the detailed lines, `client` is the name and version the MCP client announced about itself and `agent` is its `User-Agent`; both are self-reported, so only `caller` can be trusted.
 
 ## Checks
 | Target | What it enforces |

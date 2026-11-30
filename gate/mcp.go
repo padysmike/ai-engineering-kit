@@ -47,6 +47,8 @@ type mcpConfig struct {
 	github     *githubAPI
 	approvals  *approvalStore
 	log        io.Writer
+	// The zero value keeps the detailed log lines, which -v also selects.
+	shortLog   bool
 	sandbox    sandbox
 	resultWait time.Duration
 }
@@ -58,8 +60,9 @@ type caller struct {
 }
 
 type gateService struct {
-	cfg  mcpConfig
-	runs gateRuns
+	cfg    mcpConfig
+	runs   gateRuns
+	events *eventLog
 }
 
 type branchInput struct {
@@ -91,6 +94,7 @@ func runMCP(args []string) int {
 func parseMCPConfig(args []string) (mcpConfig, string, error) {
 	cfg := mcpConfig{log: os.Stderr, resultWait: defaultResultWait}
 	var listen, slug, state string
+	var verbose bool
 	var box sandboxFlags
 	fs := flag.NewFlagSet("gate mcp", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
@@ -102,10 +106,12 @@ func parseMCPConfig(args []string) (mcpConfig, string, error) {
 	fs.StringVar(&slug, "github", "", "GitHub repository as owner/repo; checks pull requests and posts the gate status")
 	fs.StringVar(&state, "state", "", "directory for human approval requests; enables the approval flow when set")
 	fs.StringVar(&listen, "listen", "", "serve MCP over HTTP on this address instead of stdio, for example 127.0.0.1:8765")
+	fs.BoolVar(&verbose, "v", false, "log detailed lines with UTC time, client and agent")
 	box.register(fs)
 	if err := fs.Parse(args); err != nil {
 		return cfg, "", err
 	}
+	cfg.shortLog = !verbose
 	var err error
 	if cfg.sandbox, err = box.choose(); err != nil {
 		return cfg, "", err
@@ -116,15 +122,22 @@ func parseMCPConfig(args []string) (mcpConfig, string, error) {
 	if state != "" {
 		cfg.approvals = &approvalStore{dir: state}
 	}
+	if err = cfg.useGitHub(slug); err != nil {
+		return cfg, "", err
+	}
+	return cfg, listen, nil
+}
+
+func (c *mcpConfig) useGitHub(slug string) error {
 	if slug == "" {
-		return cfg, listen, nil
+		return nil
 	}
 	gh, err := newGithubAPI(slug, os.Getenv(tokenEnv))
 	if err != nil {
-		return cfg, "", err
+		return err
 	}
-	cfg.github = &gh
-	return cfg, listen, nil
+	c.github = &gh
+	return nil
 }
 
 func serveStdio(ctx context.Context, server *mcp.Server) int {
@@ -240,7 +253,7 @@ func newMCPServer(cfg mcpConfig) *mcp.Server {
 	if cfg.resultWait == 0 {
 		cfg.resultWait = defaultResultWait
 	}
-	svc := &gateService{cfg: cfg}
+	svc := &gateService{cfg: cfg, events: newEventLog(cfg.log, cfg.shortLog)}
 	server := mcp.NewServer(&mcp.Implementation{Name: "gate", Version: "0.1.0"}, nil)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "gate_check",
@@ -264,13 +277,13 @@ func (s *gateService) handler(act action) mcp.ToolHandlerFor[branchInput, any] {
 		who := callerOf(req)
 		tool := act.toolName()
 		if !branchName.MatchString(in.Branch) {
-			logf(s.cfg.log, "rejected tool=%s caller=%q client=%q branch=%q", tool, who.name, who.client, in.Branch)
+			s.events.rejected(tool, in.Branch, who, "invalid branch name")
 			return errorResult("invalid branch name"), nil, nil
 		}
-		logf(s.cfg.log, "request tool=%s branch=%s caller=%q client=%q agent=%q", tool, in.Branch, who.name, who.client, who.userAgent)
+		s.events.requested(tool, in.Branch, who)
 		run, err := s.runs.startOrJoin(in.Branch, act, func() (string, int) { return s.runAndLog(in.Branch, act, who) })
 		if err != nil {
-			logf(s.cfg.log, "rejected tool=%s caller=%q client=%q branch=%q", tool, who.name, who.client, in.Branch)
+			s.events.rejected(tool, in.Branch, who, err.Error())
 			return errorResult(err.Error()), nil, nil
 		}
 		return run.await(ctx, s.cfg.resultWait), nil, nil
@@ -281,7 +294,7 @@ func (s *gateService) runAndLog(branch string, act action, who caller) (string, 
 	start := time.Now()
 	var buf strings.Builder
 	code := s.execute(branch, act, &buf)
-	logf(s.cfg.log, "finished tool=%s branch=%s caller=%q exit=%d took=%s", act.toolName(), branch, who.name, code, time.Since(start).Round(time.Millisecond))
+	s.events.finished(act.toolName(), branch, who, code, time.Since(start))
 	return buf.String(), code
 }
 
