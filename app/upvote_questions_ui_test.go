@@ -94,7 +94,8 @@ func TestUI_Vote_Reorder_FollowsTheServerAndKeepsTheFocus(t *testing.T) {
 }
 
 func TestUI_Vote_TappedTwiceWhilePending_SendsOneRequest(t *testing.T) {
-	_, voter, _ := voterInUI(t, "Why Go?")
+	_, voter, code := voterInUI(t, "Why Go?")
+	withoutLiveUpdates(voter, code)
 	voter.evaluate(countRequests)
 	voter.evaluate(slowLoads)
 
@@ -137,7 +138,8 @@ func TestUI_Vote_Refused_ShowsTheMessageReloadsAndEnables(t *testing.T) {
 }
 
 func TestUI_Vote_NetworkAndReloadFail_ReloadRoomUnblocksTheButton(t *testing.T) {
-	_, voter, _ := voterInUI(t, "Why Go?")
+	_, voter, code := voterInUI(t, "Why Go?")
+	withoutLiveUpdates(voter, code)
 	voter.evaluate(fmt.Sprintf(failRequestsTo, 2, "/api/rooms/"))
 	voter.clickVote("Why Go?")
 	voter.text("reload-room-button")

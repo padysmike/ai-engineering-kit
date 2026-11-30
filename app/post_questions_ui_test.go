@@ -200,7 +200,8 @@ func TestUI_PostForm_NetworkFailure_SaysItMayNotBeSentAndReloads(t *testing.T) {
 }
 
 func TestUI_PostForm_ReloadFailsToo_ReloadRoomUnblocksTheForm(t *testing.T) {
-	participant, _ := participantInUI(t)
+	participant, code := participantInUI(t)
+	withoutLiveUpdates(participant, code)
 	participant.evaluate(fmt.Sprintf(failRequestsTo, 2, "/api/rooms/"))
 	participant.fill("question-input", "Anyone there?")
 	participant.pressEnter("question-input")
