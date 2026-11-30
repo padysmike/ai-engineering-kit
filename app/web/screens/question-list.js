@@ -1,30 +1,40 @@
 import { createQuestionItem, fillQuestionItem } from "./question.js";
 
-// Whether a busy vote button had the focus, which it lost by being disabled.
-const awaitsFocus = (entry) => document.activeElement === document.body && Boolean(entry.busy && entry.hadFocus);
+const buttonsOf = (entry) => [entry.vote, ...entry.reactions.values()].map((toggle) => toggle.button);
 
 const presenterHolds = (entry) => Boolean(entry.answer?.confirmation.holdsFocus());
 
-// Whether the focus is on this question or on its way back to one of its controls.
-const holdsAnyFocus = (entry) =>
-  entry.item.contains(document.activeElement) || awaitsFocus(entry) || presenterHolds(entry);
-
 // The list in the server's order. It keeps each question's elements by id, so an
-// update leaves the focus where it is. onVote gets the question as last shown.
+// update leaves the focus where it is. onVote and onReaction get the question as
+// last shown and the button; onReaction also gets the emoji's reaction.
 // createAnswerRow builds the presenter's control of one question.
-export function createQuestionList({ list, onVote, createAnswerRow }) {
+export function createQuestionList({ list, onVote, onReaction, createAnswerRow }) {
   const entries = new Map();
+  // Each button with a request under way, and whether it had the focus.
+  const busy = new Map();
   let closed = false;
 
-  // The votes of an answered question and of a closed room are frozen, also
-  // after a request has ended.
-  function setDisabled(entry) {
-    entry.vote.disabled = closed || Boolean(entry.question?.answered) || Boolean(entry.busy);
+  // The votes and reactions of an answered question and of a closed room are
+  // frozen, also after a request has ended.
+  function setDisabled(button) {
+    button.disabled = closed || busy.has(button) || button.closest(".question").classList.contains("answered");
   }
+
+  // Whether a busy button had the focus, which it lost by being disabled.
+  const awaitsFocus = (entry) =>
+    document.activeElement === document.body && buttonsOf(entry).some((button) => busy.get(button));
+
+  // Whether the focus is on this question or on its way back to one of its controls.
+  const holdsAnyFocus = (entry) =>
+    entry.item.contains(document.activeElement) || awaitsFocus(entry) || presenterHolds(entry);
 
   function add(id) {
     const entry = createQuestionItem(id);
-    entry.vote.addEventListener("click", () => onVote(entry.question, entry.vote));
+    entry.vote.button.addEventListener("click", () => onVote(entry.question, entry.vote.button));
+    for (const [emoji, { button }] of entry.reactions) {
+      const shown = () => entry.question.reactions.find((reaction) => reaction.emoji === emoji);
+      button.addEventListener("click", () => onReaction(entry.question, shown(), button));
+    }
     entries.set(id, entry);
     return entry;
   }
@@ -67,7 +77,7 @@ export function createQuestionList({ list, onVote, createAnswerRow }) {
     const entry = entries.get(question.id) ?? add(question.id);
     entry.question = question;
     fillQuestionItem(entry, question);
-    setDisabled(entry);
+    buttonsOf(entry).forEach(setDisabled);
     showAnswerRow(entry, isPresenter && !question.answered);
     if (list.children[position] !== entry.item) list.insertBefore(entry.item, list.children[position] ?? null);
   }
@@ -93,24 +103,27 @@ export function createQuestionList({ list, onVote, createAnswerRow }) {
       // An update must not move the page under the reader's finger.
       if (window.scrollY !== scrolled) window.scrollTo({ top: scrolled, behavior: "instant" });
     },
-    // Whether disabling the vote buttons would take the focus from one.
-    holdsVoteFocus() {
-      return [...entries.values()].some((entry) => entry.vote === document.activeElement || awaitsFocus(entry));
+    // Whether disabling the vote and reaction buttons would take the focus from
+    // one.
+    holdsToggleFocus() {
+      return [...entries.values()].some(
+        (entry) => buttonsOf(entry).includes(document.activeElement) || awaitsFocus(entry),
+      );
     },
     holdsPresenterFocus() {
       return [...entries.values()].some(presenterHolds);
     },
-    // A busy question's button stays disabled, also when the list is updated.
-    setBusy(id, busy) {
-      const entry = entries.get(id);
-      if (!entry) return;
-      entry.hadFocus = busy && entry.vote === document.activeElement;
-      entry.busy = busy;
-      setDisabled(entry);
+    // A busy button stays disabled, also when the list is updated. The others
+    // stay usable.
+    setBusy(button, isBusy) {
+      if (isBusy) busy.set(button, button === document.activeElement);
+      else busy.delete(button);
+      setDisabled(button);
     },
     // Ids repeat from room to room, so nothing is kept for the next one.
     clear() {
       closed = false;
+      busy.clear();
       removeAllBut(new Set());
     },
   };

@@ -79,6 +79,15 @@ export const upvoteQuestion = (code, questionId, browserId) =>
 export const takeBackVote = (code, questionId, browserId) =>
   request("DELETE", votePath(code, questionId), { headers: { "X-Browser-Id": browserId } });
 
+const reactionPath = (code, questionId, emoji) =>
+  `/api/rooms/${encodeURIComponent(code)}/questions/${encodeURIComponent(questionId)}/reactions/${encodeURIComponent(emoji)}`;
+
+export const reactToQuestion = (code, questionId, emoji, browserId) =>
+  request("PUT", reactionPath(code, questionId, emoji), { headers: { "X-Browser-Id": browserId } });
+
+export const removeReaction = (code, questionId, emoji, browserId) =>
+  request("DELETE", reactionPath(code, questionId, emoji), { headers: { "X-Browser-Id": browserId } });
+
 // Opens the socket that sends the room at once and after every change. onEnd is
 // called when the connection ends by itself; after close() nothing is called.
 // The browser id goes in the first message, never in the address.
