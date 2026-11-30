@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"image/png"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -122,5 +124,26 @@ func TestGetRoomQrCode_LongestAddressStillFits(t *testing.T) {
 func TestQRCodePNG_TextBeyondTheCapacity_IsAnError(t *testing.T) {
 	if _, err := qrCodePNG(strings.Repeat("a", 5000)); err == nil {
 		t.Error("want an error")
+	}
+}
+
+// goneClient takes the headers and then fails every write, as a connection that
+// the client has closed does.
+type goneClient struct{ *httptest.ResponseRecorder }
+
+func (goneClient) Write([]byte) (int, error) { return 0, errors.New("the client has gone") }
+
+func TestGetRoomQrCode_ClientGoneWhileWriting_IsLogged(t *testing.T) {
+	server := contractCheckedServer(t)
+	code := requestOpenRoom(t, server).Code
+	var logged bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	server.ServeHTTP(goneClient{httptest.NewRecorder()}, httptest.NewRequest(http.MethodGet, "/api/rooms/"+code+"/qr", nil))
+
+	if !strings.Contains(logged.String(), "writing the response: the client has gone") {
+		t.Errorf("logged %q", logged.String())
 	}
 }
