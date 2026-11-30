@@ -25,8 +25,10 @@ const (
 	// Starting the browser, opening a tab and the teardown cannot be given a
 	// context with a deadline, so within limits them. They normally take about
 	// a second or less.
-	browserStepLimit    = 30 * time.Second
-	teardownLimit       = 30 * time.Second
+	browserStepLimit = 30 * time.Second
+	teardownLimit    = 30 * time.Second
+	// A browser that has not closed by itself in this time is killed.
+	browserCloseLimit   = 10 * time.Second
 	requireBrowserEnv   = "REQUIRE_BROWSER"
 	browserPathEnv      = "BROWSER_PATH"
 	testIDSelectorShape = `[data-testid=%q]`
@@ -100,7 +102,24 @@ func startUIFor(tester uiTester) *uiServer {
 	if err := within(tester, browserStepLimit, func() error { return chromedp.Do(browser) }); err != nil {
 		tester.Fatalf("starting the browser %s: %v", browserPath, errors.Join(err, ui.stop()))
 	}
+	// Only a browser that has started can be asked to close. Asking one that
+	// never did would leave its cancel waiting for ever.
+	ui.stops = append(ui.stops, ui.namedStop("the browser, asked to close", func() { closeBrowser(tester, browser) }))
 	return ui
+}
+
+// closeBrowser lets the browser close by itself, so that it ends more of its own
+// processes than when it is killed. Each one it leaves behind falls to the
+// container's first process. The gate counts the approved tests with go as that
+// process, which does not reap them, and they fill the container's process limit
+// until a new tab no longer answers.
+func closeBrowser(tester uiTester, browser context.Context) {
+	limited, cancel := context.WithTimeout(browser, browserCloseLimit)
+	defer cancel()
+	// If it fails, the next step of the teardown kills the browser.
+	if err := chromedp.Cancel(limited); err != nil {
+		tester.Log("the browser did not close by itself: " + err.Error())
+	}
 }
 
 // within runs a step and gives up on it after limit. A step that is given up on
