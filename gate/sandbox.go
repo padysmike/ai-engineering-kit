@@ -20,7 +20,7 @@ const (
 	containerMods   = "/go/pkg/mod"
 	containerTmp    = "/tmp"
 	sandboxMemory   = "4g"
-	sandboxPids     = "512"
+	sandboxPids     = "2048"
 	imageFlagName   = "sandbox-image"
 	hostFlagName    = "host-checks"
 	unsafeHostUsage = "run the checks on the host without a container; the branch's code can then read host files, so use it only for code you trust"
