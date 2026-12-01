@@ -14,7 +14,10 @@ import (
 	"github.com/makiuchi-d/gozxing/qrcode"
 )
 
-// decodeQRCode reads a PNG as a scanner would and returns the text it holds.
+// decodeQRCode returns the text of a PNG that holds nothing but an upright code
+// and its white margin, as the served image and a screenshot of it on the page
+// do. It tells the decoder so, and the decoder then does not search the picture
+// for the code: that search misses some clean codes, depending on their text.
 func decodeQRCode(content []byte) (string, error) {
 	image, err := png.Decode(bytes.NewReader(content))
 	if err != nil {
@@ -24,7 +27,8 @@ func decodeQRCode(content []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	decoded, err := qrcode.NewQRCodeReader().Decode(bitmap, nil)
+	pictureOfOnlyACode := map[gozxing.DecodeHintType]any{gozxing.DecodeHintType_PURE_BARCODE: true}
+	decoded, err := qrcode.NewQRCodeReader().Decode(bitmap, pictureOfOnlyACode)
 	if err != nil {
 		return "", err
 	}
