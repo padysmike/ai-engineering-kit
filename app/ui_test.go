@@ -1,15 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"runtime/pprof"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,7 +21,14 @@ import (
 )
 
 const (
-	uiStepTimeout       = 5 * time.Second
+	uiStepTimeout = 5 * time.Second
+	// Starting the browser, opening a tab and the teardown cannot be given a
+	// context with a deadline, so within limits them. They normally take about
+	// a second or less.
+	browserStepLimit = 30 * time.Second
+	teardownLimit    = 30 * time.Second
+	// A browser that has not closed by itself in this time is killed.
+	browserCloseLimit   = 10 * time.Second
 	requireBrowserEnv   = "REQUIRE_BROWSER"
 	browserPathEnv      = "BROWSER_PATH"
 	testIDSelectorShape = `[data-testid=%q]`
@@ -43,6 +53,8 @@ type uiServer struct {
 	contract *contractCheck
 	mu       sync.Mutex
 	stops    []func()
+	// stopping names what the teardown is stopping at the moment.
+	stopping atomic.Value
 	errors   []string
 }
 
@@ -80,13 +92,57 @@ func startUIFor(tester uiTester) *uiServer {
 	)
 	allocator, cancelAllocator := chromedp.NewExecAllocator(context.Background(), options...)
 	browser, cancelBrowser := chromedp.NewContext(allocator)
-	ui := &uiServer{tester: tester, url: server.URL, browser: browser, contract: contract,
-		stops: []func(){server.Close, cancelAllocator, cancelBrowser}}
-	if err := chromedp.Do(browser); err != nil {
-		ui.stop()
-		tester.Fatalf("starting the browser %s: %v", browserPath, err)
+	ui := &uiServer{tester: tester, url: server.URL, browser: browser, contract: contract}
+	ui.stops = []func(){
+		ui.namedStop("the app's server", server.Close),
+		ui.namedStop("the browser process", cancelAllocator),
+		ui.namedStop("the browser", cancelBrowser),
 	}
+	// The browser lives as long as the context of this first Do.
+	if err := within(tester, browserStepLimit, func() error { return chromedp.Do(browser) }); err != nil {
+		tester.Fatalf("starting the browser %s: %v", browserPath, errors.Join(err, ui.stop()))
+	}
+	// Only a browser that has started can be asked to close. Asking one that
+	// never did would leave its cancel waiting for ever.
+	ui.stops = append(ui.stops, ui.namedStop("the browser, asked to close", func() { closeBrowser(tester, browser) }))
 	return ui
+}
+
+// closeBrowser lets the browser close by itself, so that it ends more of its own
+// processes than when it is killed. Each one it leaves behind falls to the
+// container's first process. The gate counts the approved tests with go as that
+// process, which does not reap them, and they fill the container's process limit
+// until a new tab no longer answers.
+func closeBrowser(tester uiTester, browser context.Context) {
+	limited, cancel := context.WithTimeout(browser, browserCloseLimit)
+	defer cancel()
+	// If it fails, the next step of the teardown kills the browser.
+	if err := chromedp.Cancel(limited); err != nil {
+		tester.Log("the browser did not close by itself: " + err.Error())
+	}
+}
+
+// within runs a step and gives up on it after limit. A step that is given up on
+// keeps running, as it may not heed its context, and every goroutine is logged
+// to show where it is stuck.
+func within(tester uiTester, limit time.Duration, step func() error) error {
+	done := make(chan error, 1)
+	go func() { done <- step() }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(limit):
+		tester.Log("the goroutines when the time ran out:\n" + allGoroutines())
+		return fmt.Errorf("did not finish within %s", limit)
+	}
+}
+
+func allGoroutines() string {
+	var dump bytes.Buffer
+	if err := pprof.Lookup("goroutine").WriteTo(&dump, 2); err != nil {
+		return err.Error()
+	}
+	return dump.String()
 }
 
 func findBrowser() string {
@@ -101,27 +157,46 @@ func findBrowser() string {
 	return ""
 }
 
-func (ui *uiServer) stop() {
+// namedStop is a step of the teardown that says what it is stopping.
+func (ui *uiServer) namedStop(name string, stop func()) func() {
+	return func() {
+		ui.stopping.Store(name)
+		stop()
+	}
+}
+
+// stop runs the teardown, last started first.
+func (ui *uiServer) stop() error {
 	ui.mu.Lock()
 	stops := ui.stops
 	ui.stops = nil
 	ui.mu.Unlock()
-	for i := len(stops) - 1; i >= 0; i-- {
-		stops[i]()
+	err := within(ui.tester, teardownLimit, func() error {
+		for i := len(stops) - 1; i >= 0; i-- {
+			// A step without a name of its own was added by a test.
+			ui.stopping.Store("what a test added to the teardown")
+			stops[i]()
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("the teardown %w: it was stopping %v", err, ui.stopping.Load())
 	}
+	return nil
 }
 
-// close stops the browser and the server, and reports script errors in the
-// pages and requests or responses that broke the contract.
+// close stops the browser and the server, and reports a teardown that did not
+// finish, script errors in the pages and requests or responses that broke the
+// contract.
 func (ui *uiServer) close() error {
-	ui.stop()
+	stopErr := ui.stop()
 	ui.mu.Lock()
 	defer ui.mu.Unlock()
 	var pageErrors error
 	if len(ui.errors) > 0 {
 		pageErrors = errors.New("errors in the page:\n  " + strings.Join(ui.errors, "\n  "))
 	}
-	return errors.Join(pageErrors, ui.contract.err())
+	return errors.Join(stopErr, pageErrors, ui.contract.err())
 }
 
 func (ui *uiServer) recordPageError(message string) {
@@ -131,13 +206,14 @@ func (ui *uiServer) recordPageError(message string) {
 }
 
 // visitor opens a new, isolated browser context: a new device with empty storage.
-// The tab lives as long as the context of its first Run, so that Run has no timeout.
+// The tab lives as long as the context of its first Run, so that context has no
+// deadline.
 func (ui *uiServer) visitor() *page {
 	ctx, cancel := chromedp.NewContext(ui.browser, chromedp.WithNewBrowserContext(), chromedp.WithListener(ui.watchPage))
 	ui.mu.Lock()
-	ui.stops = append(ui.stops, cancel)
+	ui.stops = append(ui.stops, ui.namedStop("a tab", cancel))
 	ui.mu.Unlock()
-	if err := chromedp.Do(ctx); err != nil {
+	if err := within(ui.tester, browserStepLimit, func() error { return chromedp.Do(ctx) }); err != nil {
 		ui.tester.Fatalf("opening a tab: %v", err)
 	}
 	return &page{ui: ui, ctx: ctx}
