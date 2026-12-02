@@ -53,6 +53,9 @@ The checkout used by the gate is a separate clone. The gate fetches the pull req
     GATE_GITHUB_TOKEN=... bin/gate pr --sandbox-image ai-engineering-checks --github OWNER/REPO --branch ticket-1-health            # check, post status
     GATE_GITHUB_TOKEN=... bin/gate pr --sandbox-image ai-engineering-checks --github OWNER/REPO --branch ticket-1-health --merge    # and merge
 
+## Skipping the gate by hand
+When you decide that a pull request should go in without the gate's checks, run `scripts/gate-override.sh PR` on the host. It posts `gate: success` on the pull request's head commit with the gate token, with the description `manual override by <name>`, and prints the merge command. The status belongs to that commit only: a new push needs a new override. Agents never run it.
+
 ## Limits
 - A fine-grained token cannot be limited to certain branches. The ruleset does that.
 - One account means one audit trail; commits and statuses look like the same user. A separate bot account is cleaner later.
