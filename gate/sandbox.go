@@ -114,6 +114,9 @@ func (s sandbox) command(ctx context.Context, run checkRun) *exec.Cmd {
 func (s sandbox) dockerArgs(run checkRun) []string {
 	args := []string{
 		"run", "--rm",
+		// Without an init process the check's command runs first in the container
+		// and leaves orphaned processes as zombies, which fill the process limit.
+		"--init",
 		"--network", "none",
 		"--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges",
