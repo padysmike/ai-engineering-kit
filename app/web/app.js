@@ -1,4 +1,4 @@
-import { createRoom, getHealth, getRoom, joinRoom } from "./api.js";
+import { askQuestion, createRoom, getHealth, getRoom, joinRoom } from "./api.js";
 
 const pollIntervalMillis = 1000;
 const roomRoute = /^#\/rooms\/([A-Za-z0-9]+)$/;
@@ -6,7 +6,7 @@ const roomRoute = /^#\/rooms\/([A-Za-z0-9]+)$/;
 const byTestId = (id) => document.querySelector(`[data-testid="${id}"]`);
 const tokenKey = (roomCode) => `token:${roomCode}`;
 
-let stopPolling = () => {};
+let polling = { refresh: async () => {}, stop: () => {} };
 
 function showError(message) {
   byTestId("error").textContent = message;
@@ -45,9 +45,25 @@ function enterRoom({ roomCode, participantToken }) {
   location.hash = `#/rooms/${roomCode}`;
 }
 
+function questionItem(question) {
+  const item = document.createElement("li");
+  item.dataset.testid = "question";
+  const text = document.createElement("span");
+  text.className = "question-text";
+  text.dataset.testid = "question-text";
+  text.textContent = question.text;
+  const upvotes = document.createElement("span");
+  upvotes.dataset.testid = "question-upvotes";
+  upvotes.textContent = String(question.upvotes);
+  item.append(text, upvotes);
+  return item;
+}
+
 function drawRoom(room) {
   byTestId("room-code").textContent = room.roomCode;
   byTestId("participant-count").textContent = String(room.participants);
+  byTestId("question-list").replaceChildren(...room.questions.map(questionItem));
+  byTestId("empty-list").hidden = room.questions.length > 0;
 }
 
 function pollRoom(roomCode, token) {
@@ -62,26 +78,51 @@ function pollRoom(roomCode, token) {
   };
   refresh();
   const timer = setInterval(refresh, pollIntervalMillis);
-  return () => {
-    active = false;
-    clearInterval(timer);
+  return {
+    refresh,
+    stop: () => {
+      active = false;
+      clearInterval(timer);
+    },
   };
 }
 
-function route() {
-  stopPolling();
-  stopPolling = () => {};
+function showLoading() {
+  const loading = document.createElement("li");
+  loading.textContent = "Loading questions…";
+  byTestId("question-list").replaceChildren(loading);
+  byTestId("empty-list").hidden = true;
+}
+
+function currentRoom() {
   const match = location.hash.match(roomRoute);
   const roomCode = match ? match[1].toUpperCase() : "";
-  const token = roomCode && sessionStorage.getItem(tokenKey(roomCode));
+  return { roomCode, token: roomCode && sessionStorage.getItem(tokenKey(roomCode)) };
+}
+
+function route() {
+  polling.stop();
+  polling = { refresh: async () => {}, stop: () => {} };
+  const { roomCode, token } = currentRoom();
   if (!token) {
     byTestId("room-code-input").value = roomCode;
     showScreen("start");
     return;
   }
   byTestId("room-code").textContent = roomCode;
+  showLoading();
   showScreen("room");
-  stopPolling = pollRoom(roomCode, token);
+  polling = pollRoom(roomCode, token);
+}
+
+// ask sends the text as typed: the server trims it and checks its length.
+async function ask() {
+  const { roomCode, token } = currentRoom();
+  const input = byTestId("question-input");
+  await askQuestion(roomCode, token, input.value);
+  input.value = "";
+  showError("");
+  await polling.refresh();
 }
 
 byTestId("create-room").addEventListener("click", (event) =>
@@ -92,6 +133,18 @@ document.getElementById("join-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const roomCode = byTestId("room-code-input").value.trim().toUpperCase();
   whileDisabled(byTestId("join-room"), async () => enterRoom(await joinRoom(roomCode)));
+});
+
+document.getElementById("ask-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  whileDisabled(byTestId("ask-question"), ask);
+});
+
+byTestId("question-input").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault();
+    document.getElementById("ask-form").requestSubmit();
+  }
 });
 
 window.addEventListener("hashchange", route);

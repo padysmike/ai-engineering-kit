@@ -4,31 +4,56 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const (
 	roomCodeLength      = 6
 	roomCodeAlphabet    = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	participantTokenLen = 16
+	maxQuestionRunes    = 280
 )
 
 var (
 	errRoomNotFound    = errors.New("room not found")
 	errNotAParticipant = errors.New("not a participant of this room")
+	errQuestionEmpty   = errors.New("question is empty")
+	errQuestionTooLong = errors.New("question is too long")
 )
 
 type room struct {
 	code         string
 	createdAt    time.Time
 	participants map[string]bool
+	questions    []*question
 }
 
-// roomSnapshot is what one participant may read about a room.
+// question keeps the tokens that upvoted it, so each participant counts once.
+type question struct {
+	id        string
+	text      string
+	upvotedBy map[string]bool
+}
+
+// roomSnapshot is what one participant may read about a room besides its
+// questions.
 type roomSnapshot struct {
 	code         string
 	participants int
+}
+
+type questionSnapshot struct {
+	id      string
+	text    string
+	upvotes int
+}
+
+func (q *question) snapshot() questionSnapshot {
+	return questionSnapshot{id: q.id, text: q.text, upvotes: len(q.upvotedBy)}
 }
 
 // roomStore keeps every room in memory (ADR 0007). Each method is one locked
@@ -68,14 +93,60 @@ func (s *roomStore) join(code string) (string, error) {
 func (s *roomStore) room(code, token string) (roomSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, ok := s.rooms[code]
-	if !ok {
-		return roomSnapshot{}, errRoomNotFound
-	}
-	if !r.participants[token] {
-		return roomSnapshot{}, errNotAParticipant
+	r, err := s.memberRoom(code, token)
+	if err != nil {
+		return roomSnapshot{}, err
 	}
 	return roomSnapshot{code: r.code, participants: len(r.participants)}, nil
+}
+
+// questions lists the room's questions in the order they were asked.
+func (s *roomStore) questions(code, token string) ([]questionSnapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, err := s.memberRoom(code, token)
+	if err != nil {
+		return nil, err
+	}
+	questions := make([]questionSnapshot, len(r.questions))
+	for i, q := range r.questions {
+		questions[i] = q.snapshot()
+	}
+	return questions, nil
+}
+
+// ask adds a question with the text trimmed of spaces. The text must have 1 to
+// maxQuestionRunes characters, counted as runes.
+func (s *roomStore) ask(code, token, text string) (questionSnapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, err := s.memberRoom(code, token)
+	if err != nil {
+		return questionSnapshot{}, err
+	}
+	text = strings.TrimSpace(text)
+	switch {
+	case text == "":
+		return questionSnapshot{}, errQuestionEmpty
+	case utf8.RuneCountInString(text) > maxQuestionRunes:
+		return questionSnapshot{}, errQuestionTooLong
+	}
+	q := &question{id: "q" + strconv.Itoa(len(r.questions)+1), text: text, upvotedBy: map[string]bool{}}
+	r.questions = append(r.questions, q)
+	return q.snapshot(), nil
+}
+
+// memberRoom returns the room if token belongs to one of its participants.
+// The caller holds s.mu.
+func (s *roomStore) memberRoom(code, token string) (*room, error) {
+	r, ok := s.rooms[code]
+	if !ok {
+		return nil, errRoomNotFound
+	}
+	if !r.participants[token] {
+		return nil, errNotAParticipant
+	}
+	return r, nil
 }
 
 func (s *roomStore) unusedCode() string {
