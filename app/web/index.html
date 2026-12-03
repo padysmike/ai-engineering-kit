@@ -24,6 +24,13 @@
     <p>Room code</p>
     <p class="room-code" data-testid="room-code"></p>
     <p>People in the room: <output data-testid="participant-count"></output></p>
+    <form id="ask-form">
+      <label for="question-input">Your question</label>
+      <textarea id="question-input" data-testid="question-input" rows="3"></textarea>
+      <button type="submit" data-testid="ask-question">Ask</button>
+    </form>
+    <p data-testid="empty-list" hidden>No questions yet. Ask the first one.</p>
+    <ol class="question-list" data-testid="question-list"><li>Loading questions…</li></ol>
   </section>
 </main>
 </body>

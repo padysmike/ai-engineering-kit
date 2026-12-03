@@ -5,3 +5,8 @@ main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
 #join-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 #room-code-input { text-transform: uppercase; }
 .room-code { font-size: 3rem; font-weight: bold; letter-spacing: 0.2em; margin: 0; }
+#ask-form { display: flex; flex-direction: column; gap: 0.5rem; }
+#ask-form button { align-self: flex-start; }
+.question-list { padding-left: 1.5rem; }
+.question-list li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.25rem 0; }
+.question-text { overflow-wrap: anywhere; }

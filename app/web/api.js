@@ -38,3 +38,5 @@ export const getHealth = () => request("GET", "/healthz");
 export const createRoom = () => request("POST", "/api/rooms");
 export const joinRoom = (roomCode) => request("POST", `/api/rooms/${encodeURIComponent(roomCode)}/participants`);
 export const getRoom = (roomCode, token) => request("GET", `/api/rooms/${encodeURIComponent(roomCode)}`, { token });
+export const askQuestion = (roomCode, token, text) =>
+  request("POST", `/api/rooms/${encodeURIComponent(roomCode)}/questions`, { token, body: { text } });

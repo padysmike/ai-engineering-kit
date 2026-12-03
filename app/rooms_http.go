@@ -9,8 +9,12 @@ import (
 )
 
 const (
-	messageRoomNotFound = "Room not found"
-	messageJoinFirst    = "Join the room first"
+	messageRoomNotFound     = "Room not found"
+	messageJoinFirst        = "Join the room first"
+	messageQuestionEmpty    = "Write a question first"
+	messageQuestionTooLong  = "A question can have at most 280 characters"
+	messageQuestionUnread   = "The question could not be read"
+	maxQuestionRequestBytes = 64 << 10
 )
 
 type membershipResponse struct {
@@ -19,10 +23,24 @@ type membershipResponse struct {
 }
 
 type roomResponse struct {
-	RoomCode     string     `json:"roomCode"`
-	Participants int        `json:"participants"`
-	Tilting      bool       `json:"tilting"`
-	Questions    []struct{} `json:"questions"`
+	RoomCode     string             `json:"roomCode"`
+	Participants int                `json:"participants"`
+	Tilting      bool               `json:"tilting"`
+	Questions    []questionResponse `json:"questions"`
+}
+
+type newQuestionRequest struct {
+	Text string `json:"text"`
+}
+
+type questionResponse struct {
+	ID      string `json:"id"`
+	Text    string `json:"text"`
+	Upvotes int    `json:"upvotes"`
+}
+
+func questionResponseOf(q questionSnapshot) questionResponse {
+	return questionResponse{ID: q.id, Text: q.text, Upvotes: q.upvotes}
 }
 
 type errorResponse struct {
@@ -44,17 +62,42 @@ func handleRooms(mux *http.ServeMux, store *roomStore) {
 		writeJSON(w, http.StatusCreated, membershipResponse{RoomCode: code, ParticipantToken: token})
 	})
 	mux.HandleFunc("GET /api/rooms/{roomCode}", func(w http.ResponseWriter, r *http.Request) {
-		snapshot, err := store.room(r.PathValue("roomCode"), bearerToken(r))
+		room, err := readRoom(store, r.PathValue("roomCode"), bearerToken(r))
 		if err != nil {
 			writeFailure(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, roomResponse{
-			RoomCode:     snapshot.code,
-			Participants: snapshot.participants,
-			Questions:    []struct{}{},
-		})
+		writeJSON(w, http.StatusOK, room)
 	})
+	mux.HandleFunc("POST /api/rooms/{roomCode}/questions", func(w http.ResponseWriter, r *http.Request) {
+		var asked newQuestionRequest
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxQuestionRequestBytes)).Decode(&asked); err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Message: messageQuestionUnread})
+			return
+		}
+		q, err := store.ask(r.PathValue("roomCode"), bearerToken(r), asked.Text)
+		if err != nil {
+			writeFailure(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, questionResponseOf(q))
+	})
+}
+
+func readRoom(store *roomStore, code, token string) (roomResponse, error) {
+	snapshot, err := store.room(code, token)
+	if err != nil {
+		return roomResponse{}, err
+	}
+	questions, err := store.questions(code, token)
+	if err != nil {
+		return roomResponse{}, err
+	}
+	room := roomResponse{RoomCode: snapshot.code, Participants: snapshot.participants, Questions: make([]questionResponse, len(questions))}
+	for i, q := range questions {
+		room.Questions[i] = questionResponseOf(q)
+	}
+	return room, nil
 }
 
 func bearerToken(r *http.Request) string {
@@ -63,11 +106,16 @@ func bearerToken(r *http.Request) string {
 }
 
 func writeFailure(w http.ResponseWriter, err error) {
-	if errors.Is(err, errNotAParticipant) {
+	switch {
+	case errors.Is(err, errNotAParticipant):
 		writeJSON(w, http.StatusUnauthorized, errorResponse{Message: messageJoinFirst})
-		return
+	case errors.Is(err, errQuestionEmpty):
+		writeJSON(w, http.StatusBadRequest, errorResponse{Message: messageQuestionEmpty})
+	case errors.Is(err, errQuestionTooLong):
+		writeJSON(w, http.StatusBadRequest, errorResponse{Message: messageQuestionTooLong})
+	default:
+		writeJSON(w, http.StatusNotFound, errorResponse{Message: messageRoomNotFound})
 	}
-	writeJSON(w, http.StatusNotFound, errorResponse{Message: messageRoomNotFound})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
