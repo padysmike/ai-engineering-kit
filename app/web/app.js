@@ -1,4 +1,5 @@
 import { askQuestion, createRoom, getHealth, getRoom, joinRoom, upvoteQuestion } from "./api.js";
+import { santaGestures, santaWaves, setUpMute } from "./santa.js";
 
 const pollIntervalMillis = 1000;
 const roomRoute = /^#\/rooms\/([A-Za-z0-9]+)$/;
@@ -151,6 +152,7 @@ async function ask() {
   const { roomCode, token } = currentRoom();
   const input = byTestId("question-input");
   await askQuestion(roomCode, token, input.value);
+  santaGestures();
   input.value = "";
   showError("");
   await polling.refresh();
@@ -159,6 +161,7 @@ async function ask() {
 async function upvote(questionId) {
   const { roomCode, token } = currentRoom();
   await upvoteQuestion(roomCode, token, questionId);
+  santaWaves();
   showError("");
   await polling.refresh();
 }
@@ -192,5 +195,6 @@ byTestId("question-input").addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("hashchange", route);
+setUpMute();
 route();
 showServiceStatus();
