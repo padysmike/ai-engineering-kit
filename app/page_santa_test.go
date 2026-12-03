@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/chromedp"
 )
 
@@ -38,16 +36,6 @@ func (p *page) waitForSoundsPlayed(want int) {
 	}
 	got := readOnPage[int](p, soundsPlayed)
 	p.ui.tester.Fatalf("waiting for %d sounds played: after %s the page counted %d", want, uiStepTimeout, got)
-}
-
-// preferReducedMotionForSanta makes the page report prefers-reduced-motion:
-// reduce. Call it before open, so the page starts with it.
-func (p *page) preferReducedMotionForSanta() {
-	reduce := emulation.SetEmulatedMediaParams{Features: []*emulation.MediaFeature{{Name: "prefers-reduced-motion", Value: "reduce"}}}
-	emulate := func(ctx context.Context, target *chromedp.Target) (cdp.Empty, error) {
-		return cdp.Call(ctx, target, emulation.SetEmulatedMedia, reduce)
-	}
-	runOnPage(p, "emulating prefers-reduced-motion", emulate)
 }
 
 // waitForAttribute waits until the element's attribute has the value want.

@@ -104,7 +104,7 @@ func TestUI_Room_SantaMotion(t *testing.T) {
 			host.waitForQuestion("Wave for me", 0)
 			participant := ui.visitor()
 			if tc.reduceMotion {
-				participant.preferReducedMotionForSanta()
+				participant.emulateReducedMotion()
 			}
 			participant.open("/")
 			participant.fill("room-code-input", code)
