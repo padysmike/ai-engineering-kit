@@ -18,3 +18,11 @@ main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
   main { max-width: 64rem; }
   .room-columns { display: grid; grid-template-columns: minmax(14rem, 1fr) 2fr; gap: 2rem; align-items: start; }
 }
+
+/* Tilt: the server's flag rocks the list, unless the device asks for less motion. */
+@keyframes question-list-tilt { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
+.question-list[data-tilting="true"] { animation: question-list-tilt 1.5s ease-in-out infinite alternate; }
+#room-screen { overflow-x: clip; } /* a tall list's swinging corners must not scroll the page sideways */
+@media (prefers-reduced-motion: reduce) {
+  .question-list[data-tilting="true"] { animation: none; }
+}
