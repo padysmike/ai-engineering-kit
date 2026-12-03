@@ -87,6 +87,12 @@ function drawRoom(room) {
   questionItems = new Map(room.questions.map((question, i) => [question.id, items[i]]));
   placeInOrder(byTestId("question-list"), items);
   byTestId("empty-list").hidden = room.questions.length > 0;
+  drawTilt(room.tilting);
+}
+
+// drawTilt shows the server's tilt flag; style.css animates the list from it.
+function drawTilt(tilting) {
+  byTestId("question-list").dataset.tilting = String(tilting);
 }
 
 function pollRoom(roomCode, token) {
@@ -115,6 +121,7 @@ function showLoading() {
   loading.textContent = "Loading questions…";
   questionItems = new Map();
   byTestId("question-list").replaceChildren(loading);
+  delete byTestId("question-list").dataset.tilting;
   byTestId("empty-list").hidden = true;
 }
 

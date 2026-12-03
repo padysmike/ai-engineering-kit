@@ -19,6 +19,7 @@ const (
 	participantTokenLen = 16
 	maxQuestionRunes    = 280
 	maxPeopleInRoom     = 67
+	tiltAtQuestions     = 67
 )
 
 var (
@@ -50,6 +51,7 @@ type question struct {
 type roomSnapshot struct {
 	code         string
 	participants int
+	tilting      bool
 }
 
 type questionSnapshot struct {
@@ -106,7 +108,14 @@ func (s *roomStore) room(code, token string) (roomSnapshot, error) {
 	if err != nil {
 		return roomSnapshot{}, err
 	}
-	return roomSnapshot{code: r.code, participants: len(r.participants)}, nil
+	return roomSnapshot{code: r.code, participants: len(r.participants), tilting: r.tilting()}, nil
+}
+
+// tilting tells whether the room holds enough questions for its list to tilt.
+// getRoom reads it in a lock apart from the questions; questions are never
+// removed, so the flag can only lag one poll behind the list.
+func (r *room) tilting() bool {
+	return len(r.questions) >= tiltAtQuestions
 }
 
 // questions lists the room's questions with the most upvoted first; questions

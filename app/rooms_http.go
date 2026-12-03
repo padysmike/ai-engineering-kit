@@ -108,7 +108,7 @@ func readRoom(store *roomStore, code, token string) (roomResponse, error) {
 	if err != nil {
 		return roomResponse{}, err
 	}
-	room := roomResponse{RoomCode: snapshot.code, Participants: snapshot.participants, Questions: make([]questionResponse, len(questions))}
+	room := roomResponse{RoomCode: snapshot.code, Participants: snapshot.participants, Tilting: snapshot.tilting, Questions: make([]questionResponse, len(questions))}
 	for i, q := range questions {
 		room.Questions[i] = questionResponseOf(q)
 	}
