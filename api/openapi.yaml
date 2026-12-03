@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
-  title: Product API
+  title: Santa Q&A API
   version: 0.1.0
   description: >
     The contract between the web UI and the server. Every request and response
     in the Go tests, the scenarios and the browser tests is checked against it.
-    See docs/contract.md.
+    See docs/contract.md and docs/adr/0005-santa-qa-contract.md.
+    Every refusal answers with an Error body whose message the UI shows as it is.
 paths:
   /healthz:
     get:
@@ -18,7 +19,160 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /api/rooms:
+    post:
+      operationId: createRoom
+      summary: Create a room. The caller becomes its host and its first participant.
+      responses:
+        "201":
+          description: The room was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Membership"
+  /api/rooms/{roomCode}:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    get:
+      operationId: getRoom
+      summary: Read the room and its questions.
+      description: >
+        Questions are ordered by the server: most upvotes first, ties oldest
+        first. The UI calls this once a second while the room is open; that is
+        how new questions and upvotes reach every device (see the contract ADR).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The room as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Room"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+  /api/rooms/{roomCode}/participants:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    post:
+      operationId: joinRoom
+      summary: Join a room with its code.
+      description: A room holds at most 67 people, the host included.
+      responses:
+        "201":
+          description: The caller is now a participant of the room.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Membership"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        "409":
+          description: 'The room is full, for example "This room is full: 67 people are already in it".'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/rooms/{roomCode}/questions:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+    post:
+      operationId: askQuestion
+      summary: Ask a question in the room.
+      description: >
+        The text, trimmed of spaces, has 1 to 280 characters. The server checks
+        the length, not the schema, so that a refused text still matches the
+        contract and the refusal reaches the person.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewQuestion"
+      responses:
+        "201":
+          description: The question was added to the room.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Question"
+        "400":
+          description: >
+            The text is empty ("Write a question first") or too long
+            ("A question can have at most 280 characters").
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+  /api/rooms/{roomCode}/questions/{questionId}/upvotes:
+    parameters:
+      - $ref: "#/components/parameters/RoomCode"
+      - name: questionId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: upvoteQuestion
+      summary: Upvote a question, once per participant.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The upvote was counted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Question"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The room or the question does not exist ("Room not found", "Question not found").
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The participant has already upvoted it ("You have already upvoted this question").
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: The participant token from createRoom or joinRoom. It is valid only in its own room.
+  parameters:
+    RoomCode:
+      name: roomCode
+      in: path
+      required: true
+      description: The code people type to join, 6 characters.
+      schema:
+        type: string
+  responses:
+    Unauthorized:
+      description: No token, or a token that is not a participant of this room ("Join the room first").
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RoomNotFound:
+      description: No room has this code ("Room not found").
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   schemas:
     Health:
       type: object
@@ -28,3 +182,84 @@ components:
         status:
           type: string
           enum: [ok]
+    Error:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message:
+          type: string
+          description: A sentence the UI shows as it is.
+      example:
+        message: Room not found
+    Membership:
+      type: object
+      additionalProperties: false
+      required: [roomCode, participantToken]
+      properties:
+        roomCode:
+          type: string
+          pattern: "^[A-Z0-9]{6}$"
+        participantToken:
+          type: string
+          description: Sent as the bearer token in this room. Kept by the device for as long as its tab is open.
+      example:
+        roomCode: K7Q2MX
+        participantToken: 3f1c9a0e7b2d4c58a6e1f0b9d2c7a4e5
+    NewQuestion:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+      example:
+        text: Will the slides be shared?
+    Question:
+      type: object
+      additionalProperties: false
+      required: [id, text, upvotes]
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+        upvotes:
+          type: integer
+          minimum: 0
+      example:
+        id: q1
+        text: Will the slides be shared?
+        upvotes: 3
+    Room:
+      type: object
+      additionalProperties: false
+      required: [roomCode, participants, tilting, questions]
+      properties:
+        roomCode:
+          type: string
+          pattern: "^[A-Z0-9]{6}$"
+        participants:
+          type: integer
+          minimum: 1
+          maximum: 67
+          description: People in the room, the host included.
+        tilting:
+          type: boolean
+          description: True once the room holds 67 questions or more; the UI then tilts the list.
+        questions:
+          type: array
+          description: Most upvotes first, ties oldest first.
+          items:
+            $ref: "#/components/schemas/Question"
+      example:
+        roomCode: K7Q2MX
+        participants: 12
+        tilting: false
+        questions:
+          - id: q2
+            text: Will the slides be shared?
+            upvotes: 3
+          - id: q1
+            text: What is the next step after the PoC?
+            upvotes: 1
