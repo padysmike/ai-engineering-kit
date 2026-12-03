@@ -3,16 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Product skeleton</title>
+<title>Santa Q&amp;A</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <main>
-  <h1>Product skeleton</h1>
-  <p>Replace this page with the product built from the scenarios.</p>
-  <p>Service: <output data-testid="service-status">checking</output></p>
+  <h1>Santa Q&amp;A</h1>
   <p role="alert" data-testid="error" hidden></p>
+  <section id="start-screen">
+    <p><button type="button" data-testid="create-room">Create a room</button></p>
+    <form id="join-form">
+      <label for="room-code-input">Room code</label>
+      <input id="room-code-input" data-testid="room-code-input" autocomplete="off" autocapitalize="characters" maxlength="6" required>
+      <button type="submit" data-testid="join-room">Join</button>
+    </form>
+    <p>Service: <output data-testid="service-status">checking</output></p>
+  </section>
+  <section id="room-screen" hidden>
+    <p>Room code</p>
+    <p class="room-code" data-testid="room-code"></p>
+    <p>People in the room: <output data-testid="participant-count"></output></p>
+  </section>
 </main>
 </body>
 </html>

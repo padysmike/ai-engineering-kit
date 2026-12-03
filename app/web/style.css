@@ -2,3 +2,6 @@
 body { margin: 0; }
 main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
 [role="alert"] { color: #b00020; }
+#join-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+#room-code-input { text-transform: uppercase; }
+.room-code { font-size: 3rem; font-weight: bold; letter-spacing: 0.2em; margin: 0; }
