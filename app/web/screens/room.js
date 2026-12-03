@@ -11,6 +11,7 @@ import {
   watchRoom,
 } from "../api.js";
 import { byTestId, clearError, rememberFocus, showError } from "../dom.js";
+import { roomAddress } from "../routes.js";
 import { createAnswering } from "./answering.js";
 import { createCloseRoom } from "./close-room.js";
 import { createLive } from "./live.js";
@@ -46,6 +47,17 @@ function emptyText(room, isPresenter) {
 
 const questionIn = (room, id) => room.questions.find((question) => question.id === id);
 
+// The presenter's view links to what the audience sees. The participant view
+// links back, but only in a browser that has the room's key.
+function showViewLinks(code, isPresenter, hasKey) {
+  const toParticipant = byTestId("participant-view-link");
+  toParticipant.href = roomAddress(code, false);
+  toParticipant.hidden = !isPresenter;
+  const toPresenter = byTestId("presenter-view-link");
+  toPresenter.href = roomAddress(code, true);
+  toPresenter.hidden = isPresenter || !hasKey;
+}
+
 function render(room, isPresenter) {
   byTestId("room-code").textContent = room.code;
   byTestId("presenter-notice").hidden = !isPresenter;
@@ -58,6 +70,8 @@ function render(room, isPresenter) {
 export function createRoom(context) {
   const { device } = context;
   let requestedCode = "";
+  // Whether the address asks for the presenter view.
+  let presenting = false;
   let shownRoom = null;
 
   const fetchRoom = () => getRoom(requestedCode, device.browserId());
@@ -133,9 +147,12 @@ export function createRoom(context) {
 
   function showRoom(room) {
     const losesFocus = room.closed && (closing.holdsFocus() || postForm.holdsFocus() || questions.holdsToggleFocus());
-    const isPresenter = device.presenterKey(room.code) !== null;
+    const hasKey = device.presenterKey(room.code) !== null;
+    if (presenting && !hasKey) leavePresenterAddress(room.code);
+    const isPresenter = presenting;
     shownRoom = room;
     render(room, isPresenter);
+    showViewLinks(room.code, isPresenter, hasKey);
     // After render: only a shown list can take the focus back.
     questions.update(room, isPresenter);
     postForm.showFor({ isPresenter, closed: room.closed });
@@ -145,12 +162,20 @@ export function createRoom(context) {
     results.roomShown(room);
   }
 
+  // This browser cannot present the room: it shows the participant view at the
+  // room's own address, so that a copied address does not lead here again. The
+  // explanation stays for this visit.
+  function leavePresenterAddress(code) {
+    presenting = false;
+    history.replaceState(null, "", roomAddress(code, false));
+    byTestId("presenter-lost").hidden = false;
+  }
+
   // The stored key is useless, so this browser becomes a participant's.
   function keyRefused() {
     const losesFocus = closing.holdsFocus() || questions.holdsPresenterFocus();
     device.forgetPresenterKey(requestedCode);
     showRoom(shownRoom);
-    byTestId("presenter-lost").hidden = false;
     if (losesFocus) byTestId("presenter-lost").focus();
   }
 
@@ -162,7 +187,7 @@ export function createRoom(context) {
       const room = await fetchRoom();
       if (!isCurrent()) return;
       clearError();
-      history.replaceState(null, "", `#/rooms/${room.code}`);
+      history.replaceState(null, "", roomAddress(room.code, presenting));
       requestedCode = room.code;
       showRoom(room);
       live.start();
@@ -203,11 +228,14 @@ export function createRoom(context) {
       questions.clear();
       qrPanel.reset();
     },
-    show(code) {
+    // route is what parseRoomAddress gives.
+    show(route) {
+      const { code, known } = route;
       requestedCode = code;
+      presenting = route.presenting;
       // The contract answers any other text like an unknown code, and some of
       // it, such as a slash, would not reach getRoom's path.
-      if (ROOM_CODE_TEXT.test(code)) load();
+      if (known && ROOM_CODE_TEXT.test(code)) load();
       else showState("notFound");
     },
   };

@@ -99,7 +99,7 @@ func registerOpenRoomSteps(sc *godog.ScenarioContext, current *roomScenario, bro
 	sc.Step(`^the presenter sees the room code of that room$`, func(ctx context.Context) error {
 		presenter := browser.visitor(ctx, presenterVisitor)
 		shown := presenter.text("room-code")
-		if address := presenter.location(); !strings.HasSuffix(address, roomAddressSuffix(shown)) {
+		if address := presenter.location(); !isRoomAddress(address, shown) {
 			return fmt.Errorf("the page shows the code %q at the address %q", shown, address)
 		}
 		observer := current.newObserver(ctx, browser)

@@ -25,7 +25,7 @@ func checkShownRoomCode(ctx context.Context, browser *scenarioBrowser, current *
 	if header, panel := presenter.text("room-code"), presenter.text("qr-room-code"); header != code || panel != code {
 		return fmt.Errorf("the page shows the codes %q and %q, want %q", header, panel, code)
 	}
-	if address := presenter.location(); !strings.HasSuffix(address, roomAddressSuffix(code)) {
+	if address := presenter.location(); !isRoomAddress(address, code) {
 		return fmt.Errorf("the page with the code %q is at %q", code, address)
 	}
 	return nil

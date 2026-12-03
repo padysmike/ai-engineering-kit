@@ -234,10 +234,11 @@ func TestUI_Live_RoomGoneAfterAFailedReload_HidesReloadRoomAndEndsTheWait(t *tes
 func livePresenterInUI(t *testing.T) (*page, string) {
 	t.Helper()
 	presenter, code := openRoomInUI(startUI(t))
+	path := presenter.roomPath(code)
 	presenter.open("/")
 	presenter.waitForText("service-status", "ok")
 	presenter.evaluate(recordSockets)
-	presenter.open("/#/rooms/" + code)
+	presenter.open(path)
 	presenter.connected(1)
 	return presenter, code
 }

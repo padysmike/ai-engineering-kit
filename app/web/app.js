@@ -1,8 +1,8 @@
 import { clearError, byTestId } from "./dom.js";
+import { parseRoomAddress, roomAddress } from "./routes.js";
 import { createHome } from "./screens/home.js";
 import { createRoom } from "./screens/room.js";
 
-const ROOM_ROUTE = /^#\/rooms\/([^/]+)\/?$/;
 const BROWSER_ID_KEY = "browserId";
 const presenterKeyName = (code) => `presenterKey:${code}`;
 
@@ -38,8 +38,8 @@ const context = {
     const started = visit;
     return () => started === visit;
   },
-  goToRoom(code) {
-    location.hash = `#/rooms/${encodeURIComponent(code)}`;
+  goToRoom(code, { presenting = false } = {}) {
+    location.hash = roomAddress(code, presenting);
   },
   goHomeToJoin() {
     focusCodeOnHome = true;
@@ -50,24 +50,16 @@ const context = {
 const home = createHome(context);
 const room = createRoom(context);
 
-function decodedSegment(segment) {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
-}
-
 function showRoute() {
   visit += 1;
   clearError();
   room.leave();
-  const match = ROOM_ROUTE.exec(location.hash);
+  const route = parseRoomAddress(location.hash);
   byTestId("code-input").value = "";
-  document.getElementById("home-screen").hidden = Boolean(match);
-  document.getElementById("room-screen").hidden = !match;
-  if (match) {
-    room.show(decodedSegment(match[1]));
+  document.getElementById("home-screen").hidden = Boolean(route);
+  document.getElementById("room-screen").hidden = !route;
+  if (route) {
+    room.show(route);
     return;
   }
   home.show({ focusCode: focusCodeOnHome });
