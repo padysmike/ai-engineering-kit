@@ -9,4 +9,4 @@ main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
 #ask-form button { align-self: flex-start; }
 .question-list { padding-left: 1.5rem; }
 .question-list li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.25rem 0; }
-.question-text { overflow-wrap: anywhere; }
+.question-text { flex: 1; overflow-wrap: anywhere; }
