@@ -16,6 +16,7 @@ const (
 	messageQuestionUnread   = "The question could not be read"
 	messageQuestionMissing  = "Question not found"
 	messageAlreadyUpvoted   = "You have already upvoted this question"
+	messageRoomFull         = "This room is full: 67 people are already in it"
 	maxQuestionRequestBytes = 64 << 10
 )
 
@@ -131,6 +132,8 @@ func writeFailure(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusNotFound, errorResponse{Message: messageQuestionMissing})
 	case errors.Is(err, errAlreadyUpvoted):
 		writeJSON(w, http.StatusConflict, errorResponse{Message: messageAlreadyUpvoted})
+	case errors.Is(err, errRoomFull):
+		writeJSON(w, http.StatusConflict, errorResponse{Message: messageRoomFull})
 	default:
 		writeJSON(w, http.StatusNotFound, errorResponse{Message: messageRoomNotFound})
 	}

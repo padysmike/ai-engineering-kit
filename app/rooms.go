@@ -18,6 +18,7 @@ const (
 	roomCodeAlphabet    = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	participantTokenLen = 16
 	maxQuestionRunes    = 280
+	maxPeopleInRoom     = 67
 )
 
 var (
@@ -27,6 +28,7 @@ var (
 	errQuestionTooLong = errors.New("question is too long")
 	errQuestionMissing = errors.New("question not found")
 	errAlreadyUpvoted  = errors.New("question already upvoted by this participant")
+	errRoomFull        = errors.New("room is full")
 )
 
 type room struct {
@@ -88,6 +90,9 @@ func (s *roomStore) join(code string) (string, error) {
 	r, ok := s.rooms[code]
 	if !ok {
 		return "", errRoomNotFound
+	}
+	if len(r.participants) >= maxPeopleInRoom {
+		return "", errRoomFull
 	}
 	token := s.newToken()
 	r.participants[token] = true
