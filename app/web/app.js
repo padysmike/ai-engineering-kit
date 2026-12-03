@@ -1,4 +1,4 @@
-import { askQuestion, createRoom, getHealth, getRoom, joinRoom } from "./api.js";
+import { askQuestion, createRoom, getHealth, getRoom, joinRoom, upvoteQuestion } from "./api.js";
 
 const pollIntervalMillis = 1000;
 const roomRoute = /^#\/rooms\/([A-Za-z0-9]+)$/;
@@ -7,6 +7,7 @@ const byTestId = (id) => document.querySelector(`[data-testid="${id}"]`);
 const tokenKey = (roomCode) => `token:${roomCode}`;
 
 let polling = { refresh: async () => {}, stop: () => {} };
+let questionItems = new Map();
 
 function showError(message) {
   byTestId("error").textContent = message;
@@ -45,24 +46,46 @@ function enterRoom({ roomCode, participantToken }) {
   location.hash = `#/rooms/${roomCode}`;
 }
 
-function questionItem(question) {
+function newQuestionItem(questionId) {
   const item = document.createElement("li");
   item.dataset.testid = "question";
+  item.dataset.questionId = questionId;
   const text = document.createElement("span");
   text.className = "question-text";
   text.dataset.testid = "question-text";
-  text.textContent = question.text;
   const upvotes = document.createElement("span");
   upvotes.dataset.testid = "question-upvotes";
-  upvotes.textContent = String(question.upvotes);
-  item.append(text, upvotes);
+  const upvote = document.createElement("button");
+  upvote.type = "button";
+  upvote.dataset.testid = "upvote";
+  upvote.textContent = "Upvote";
+  item.append(text, upvotes, upvote);
   return item;
+}
+
+// questionItem reuses the question's element, so a redraw never replaces a
+// button that is being clicked or is disabled while its upvote runs.
+function questionItem(question) {
+  const item = questionItems.get(question.id) ?? newQuestionItem(question.id);
+  item.querySelector('[data-testid="question-text"]').textContent = question.text;
+  item.querySelector('[data-testid="question-upvotes"]').textContent = String(question.upvotes);
+  item.querySelector('[data-testid="upvote"]').setAttribute("aria-label", `Upvote: ${question.text}`);
+  return item;
+}
+
+function placeInOrder(list, items) {
+  items.forEach((item, i) => {
+    if (list.children[i] !== item) list.insertBefore(item, list.children[i] ?? null);
+  });
+  while (list.children.length > items.length) list.lastElementChild.remove();
 }
 
 function drawRoom(room) {
   byTestId("room-code").textContent = room.roomCode;
   byTestId("participant-count").textContent = String(room.participants);
-  byTestId("question-list").replaceChildren(...room.questions.map(questionItem));
+  const items = room.questions.map(questionItem);
+  questionItems = new Map(room.questions.map((question, i) => [question.id, items[i]]));
+  placeInOrder(byTestId("question-list"), items);
   byTestId("empty-list").hidden = room.questions.length > 0;
 }
 
@@ -90,6 +113,7 @@ function pollRoom(roomCode, token) {
 function showLoading() {
   const loading = document.createElement("li");
   loading.textContent = "Loading questions…";
+  questionItems = new Map();
   byTestId("question-list").replaceChildren(loading);
   byTestId("empty-list").hidden = true;
 }
@@ -124,6 +148,19 @@ async function ask() {
   showError("");
   await polling.refresh();
 }
+
+async function upvote(questionId) {
+  const { roomCode, token } = currentRoom();
+  await upvoteQuestion(roomCode, token, questionId);
+  showError("");
+  await polling.refresh();
+}
+
+byTestId("question-list").addEventListener("click", (event) => {
+  const button = event.target.closest('[data-testid="upvote"]');
+  if (!button) return;
+  whileDisabled(button, () => upvote(button.closest('[data-testid="question"]').dataset.questionId));
+});
 
 byTestId("create-room").addEventListener("click", (event) =>
   whileDisabled(event.currentTarget, async () => enterRoom(await createRoom())),

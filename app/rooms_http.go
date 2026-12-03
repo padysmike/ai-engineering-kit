@@ -14,6 +14,8 @@ const (
 	messageQuestionEmpty    = "Write a question first"
 	messageQuestionTooLong  = "A question can have at most 280 characters"
 	messageQuestionUnread   = "The question could not be read"
+	messageQuestionMissing  = "Question not found"
+	messageAlreadyUpvoted   = "You have already upvoted this question"
 	maxQuestionRequestBytes = 64 << 10
 )
 
@@ -69,6 +71,10 @@ func handleRooms(mux *http.ServeMux, store *roomStore) {
 		}
 		writeJSON(w, http.StatusOK, room)
 	})
+	handleQuestions(mux, store)
+}
+
+func handleQuestions(mux *http.ServeMux, store *roomStore) {
 	mux.HandleFunc("POST /api/rooms/{roomCode}/questions", func(w http.ResponseWriter, r *http.Request) {
 		var asked newQuestionRequest
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxQuestionRequestBytes)).Decode(&asked); err != nil {
@@ -81,6 +87,14 @@ func handleRooms(mux *http.ServeMux, store *roomStore) {
 			return
 		}
 		writeJSON(w, http.StatusCreated, questionResponseOf(q))
+	})
+	mux.HandleFunc("POST /api/rooms/{roomCode}/questions/{questionId}/upvotes", func(w http.ResponseWriter, r *http.Request) {
+		q, err := store.upvote(r.PathValue("roomCode"), bearerToken(r), r.PathValue("questionId"))
+		if err != nil {
+			writeFailure(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, questionResponseOf(q))
 	})
 }
 
@@ -113,6 +127,10 @@ func writeFailure(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Message: messageQuestionEmpty})
 	case errors.Is(err, errQuestionTooLong):
 		writeJSON(w, http.StatusBadRequest, errorResponse{Message: messageQuestionTooLong})
+	case errors.Is(err, errQuestionMissing):
+		writeJSON(w, http.StatusNotFound, errorResponse{Message: messageQuestionMissing})
+	case errors.Is(err, errAlreadyUpvoted):
+		writeJSON(w, http.StatusConflict, errorResponse{Message: messageAlreadyUpvoted})
 	default:
 		writeJSON(w, http.StatusNotFound, errorResponse{Message: messageRoomNotFound})
 	}

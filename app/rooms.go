@@ -1,9 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"encoding/hex"
 	"errors"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +25,8 @@ var (
 	errNotAParticipant = errors.New("not a participant of this room")
 	errQuestionEmpty   = errors.New("question is empty")
 	errQuestionTooLong = errors.New("question is too long")
+	errQuestionMissing = errors.New("question not found")
+	errAlreadyUpvoted  = errors.New("question already upvoted by this participant")
 )
 
 type room struct {
@@ -100,7 +104,8 @@ func (s *roomStore) room(code, token string) (roomSnapshot, error) {
 	return roomSnapshot{code: r.code, participants: len(r.participants)}, nil
 }
 
-// questions lists the room's questions in the order they were asked.
+// questions lists the room's questions with the most upvoted first; questions
+// with as many upvotes keep the order they were asked in.
 func (s *roomStore) questions(code, token string) ([]questionSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -112,6 +117,7 @@ func (s *roomStore) questions(code, token string) ([]questionSnapshot, error) {
 	for i, q := range r.questions {
 		questions[i] = q.snapshot()
 	}
+	slices.SortStableFunc(questions, func(a, b questionSnapshot) int { return cmp.Compare(b.upvotes, a.upvotes) })
 	return questions, nil
 }
 
@@ -133,6 +139,26 @@ func (s *roomStore) ask(code, token, text string) (questionSnapshot, error) {
 	}
 	q := &question{id: "q" + strconv.Itoa(len(r.questions)+1), text: text, upvotedBy: map[string]bool{}}
 	r.questions = append(r.questions, q)
+	return q.snapshot(), nil
+}
+
+// upvote counts the participant's upvote on the question, once per participant.
+func (s *roomStore) upvote(code, token, questionID string) (questionSnapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, err := s.memberRoom(code, token)
+	if err != nil {
+		return questionSnapshot{}, err
+	}
+	i := slices.IndexFunc(r.questions, func(q *question) bool { return q.id == questionID })
+	if i < 0 {
+		return questionSnapshot{}, errQuestionMissing
+	}
+	q := r.questions[i]
+	if q.upvotedBy[token] {
+		return questionSnapshot{}, errAlreadyUpvoted
+	}
+	q.upvotedBy[token] = true
 	return q.snapshot(), nil
 }
 
