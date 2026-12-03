@@ -26,3 +26,15 @@ main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
 @media (prefers-reduced-motion: reduce) {
   .question-list[data-tilting="true"] { animation: none; }
 }
+
+/* Santa */
+.santa { position: fixed; right: 1rem; bottom: 1rem; width: 6rem; height: auto; pointer-events: none; }
+.santa[hidden] { display: none; }
+.santa-arm { transform-box: fill-box; transform-origin: 0% 100%; }
+.santa[data-action="waving"] .santa-arm { animation: santa-wave 0.4s ease-in-out infinite alternate; }
+.santa[data-action="gesturing"] .santa-arm { animation: santa-gesture 0.5s ease-in-out infinite alternate; }
+@keyframes santa-wave { from { transform: rotate(-25deg); } to { transform: rotate(25deg); } }
+@keyframes santa-gesture { from { transform: translateY(0); } to { transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .santa[data-action] .santa-arm { animation: none; }
+}
