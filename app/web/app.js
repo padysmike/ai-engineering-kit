@@ -1,5 +1,5 @@
 import { askQuestion, createRoom, getHealth, getRoom, joinRoom, upvoteQuestion } from "./api.js";
-import { santaGestures, santaWaves, setUpMute } from "./santa.js";
+import { santaGestures, santaWaves, setUpMute, unlockSantaSound } from "./santa.js";
 
 const pollIntervalMillis = 1000;
 const roomRoute = /^#\/rooms\/([A-Za-z0-9]+)$/;
@@ -184,6 +184,7 @@ document.getElementById("join-form").addEventListener("submit", (event) => {
 
 document.getElementById("ask-form").addEventListener("submit", (event) => {
   event.preventDefault();
+  unlockSantaSound();
   whileDisabled(byTestId("ask-question"), ask);
 });
 

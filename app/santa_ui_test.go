@@ -8,6 +8,10 @@ const (
 	santaAnimations = `document.querySelector('[data-testid="santa"]').getAnimations({ subtree: true }).length`
 	storedMute      = `localStorage.getItem("muted")`
 	santaAtRest     = "hidden, none"
+	// countAudioStarts counts the audio contexts the page creates, so a test
+	// can see when the page starts Web Audio.
+	countAudioStarts = `(() => { window.audioStarts = 0; window.AudioContext = class extends AudioContext { constructor() { super(); window.audioStarts++ } }; return true })()`
+	audioStarts      = `window.audioStarts`
 )
 
 func TestUI_Room_ParticipantUpvotes_SantaWavesThenRests(t *testing.T) {
@@ -133,5 +137,21 @@ func TestUI_Room_SantaWavesOnAPhone_PageDoesNotScrollSideways(t *testing.T) {
 	participant.waitForSanta("waving")
 	if scrollWidth, windowWidth := participant.pageAndWindowWidths(); scrollWidth > windowWidth {
 		t.Errorf("with Santa waving the page is %d pixels wide in a %d-pixel window", scrollWidth, windowWidth)
+	}
+}
+
+// Browsers allow sound only from inside the click, so the page must start
+// Web Audio before it waits for the server. A refused question shows that it
+// does: the audio is started although the server's answer never allows Santa.
+func TestUI_Room_ParticipantClicksAsk_AudioStartsBeforeTheServerAnswers(t *testing.T) {
+	ui := startUI(t)
+	host, _ := createRoomInUI(t, ui)
+	host.evaluate(countAudioStarts)
+
+	host.click("ask-question")
+
+	host.waitForText("error", "Write a question first")
+	if started := readOnPage[int](host, audioStarts); started != 1 {
+		t.Errorf("audio contexts started by the ask click = %d, want 1", started)
 	}
 }

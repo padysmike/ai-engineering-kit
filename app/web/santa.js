@@ -35,12 +35,24 @@ function scheduleNote(context, hertz, startSeconds) {
   oscillator.stop(startSeconds + jingleNoteSeconds);
 }
 
-// scheduleJingle returns whether the notes were scheduled. A browser without
-// Web Audio, or one that refuses to start it, stays silent without an error.
-function scheduleJingle() {
+// unlockSantaSound starts Web Audio inside the click that asks, because
+// browsers, iOS Safari most strictly, allow sound only from a user gesture
+// and not after the wait for the server. A browser without Web Audio stays
+// silent without an error.
+export function unlockSantaSound() {
+  if (isMuted()) return;
   try {
     audioContext ??= new AudioContext();
     audioContext.resume().catch(() => {});
+  } catch {
+    audioContext = null;
+  }
+}
+
+// scheduleJingle returns whether the notes were scheduled.
+function scheduleJingle() {
+  if (!audioContext) return false;
+  try {
     const start = audioContext.currentTime;
     jingleNotesHertz.forEach((hertz, i) => scheduleNote(audioContext, hertz, start + i * jingleNoteSeconds));
     return true;
