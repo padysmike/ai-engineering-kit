@@ -10,3 +10,11 @@ main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
 .question-list { padding-left: 1.5rem; }
 .question-list li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.25rem 0; }
 .question-text { flex: 1; overflow-wrap: anywhere; }
+
+/* Phone and desktop layout */
+#question-input { box-sizing: border-box; width: 100%; }
+.room-code { overflow-wrap: anywhere; }
+@media (min-width: 720px) {
+  main { max-width: 64rem; }
+  .room-columns { display: grid; grid-template-columns: minmax(14rem, 1fr) 2fr; gap: 2rem; align-items: start; }
+}
